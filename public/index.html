@@ -115,7 +115,10 @@
   .tile-screen .cam { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
   .tile-screen.hidden-screen .cam { display: none; }
   .tile-screen.hidden-screen .tile-big-avatar { opacity: .4; }
-  .live2d-slot { position: absolute; inset: 0; display: grid; place-items: center; }
+  .live2d-slot {
+    position: absolute; inset: 0; display: grid; place-items: center;
+    font-size: 11px; color: var(--faint); text-align: center; padding: 8px;
+  }
   .live2d-slot canvas { width: 100% !important; height: 100% !important; display: block; }
   .avatar-credit {
     position: absolute; right: 8px; bottom: 8px; z-index: 2;
@@ -518,30 +521,65 @@ function renderAgents() {
 }
 
 // ---------- Live2D ----------
-const LIVE2D_MODEL = "/live2d/estella/Estella Belongs_to_DG_STUDIO_free/Estella Belongs_to_DG_STUDIO_free.model3.json";
+const LIVE2D_MODEL = "/live2d/estella/Estella Belongs_to_DG_STUDIO_free/Estella-lite.model3.json";
 let live2d = null;
 
 function mountLive2D(slot) {
-  if (!window.PIXI || !PIXI.live2d) return;
+  if (!window.PIXI || !PIXI.live2d) {
+    slot.textContent = "Thiếu Live2D runtime";
+    return;
+  }
   if (!live2d) {
-    const app = new PIXI.Application({ width: 340, height: 160, backgroundAlpha: 0, antialias: true });
-    live2d = { app, model: null };
+    let app;
+    try {
+      app = new PIXI.Application({ width: 340, height: 160, backgroundAlpha: 0, antialias: true });
+    } catch (error) {
+      slot.textContent = "WebGL không khả dụng";
+      return;
+    }
+    live2d = { app, model: null, loading: true, error: "" };
     PIXI.live2d.Live2DModel.from(encodeURI(LIVE2D_MODEL))
       .then((model) => {
         live2d.model = model;
+        live2d.loading = false;
         app.stage.addChild(model);
         const scale = Math.min(app.screen.width / model.width, app.screen.height / model.height) * 1.25;
         model.scale.set(scale);
         model.x = (app.screen.width - model.width * scale) / 2;
         model.y = app.screen.height - model.height * scale + 24;
-        try { model.motion("Idle"); } catch (error) { /* model có thể không có motion Idle */ }
+        try { model.motion("Idle"); } catch (error) { /* model không có motion Idle */ }
+
+        // Model không kèm motion/animation, nên tự diễn hoạt bằng parameter:
+        // lắc đầu, thở, nháy mắt và mấp máy miệng khi agent đang trả lời.
+        model.internalModel.on("beforeModelUpdate", () => {
+          const core = model.internalModel.coreModel;
+          const t = performance.now() / 1000;
+          const set = (id, value) => { try { core.setParameterValueById(id, value); } catch (error) { /* param không tồn tại */ } };
+          set("ParamAngleX", Math.sin(t * 0.7) * 8);
+          set("ParamAngleY", Math.sin(t * 0.9 + 1) * 6);
+          set("ParamAngleZ", Math.sin(t * 0.5) * 3);
+          set("ParamBodyAngleX", Math.sin(t * 0.5) * 4);
+          set("ParamBreath", (Math.sin(t * 1.6) + 1) / 2);
+          const blink = (t % 4) < 0.12 ? 0 : 1;
+          set("ParamEyeLOpen", blink);
+          set("ParamEyeROpen", blink);
+          const busy = state.agents[0] && state.agents[0].status === "thinking";
+          set("ParamMouthOpenY", busy ? (Math.sin(t * 12) + 1) / 2 * 0.7 : 0.05);
+        });
       })
       .catch((error) => {
+        live2d.loading = false;
+        live2d.error = "Live2D lỗi: " + error.message;
         console.error("Live2D load lỗi:", error);
-        live2d = null;
       });
   }
-  slot.appendChild(live2d.app.view);
+  if (live2d.error) {
+    slot.textContent = live2d.error;
+  } else if (live2d.loading) {
+    slot.textContent = "Đang tải Estella...";
+  } else {
+    slot.appendChild(live2d.app.view);
+  }
 }
 
 function renderMessages() {
