@@ -571,13 +571,13 @@ function mountLive2D(slot) {
         live2d.model = model;
         live2d.loading = false;
         app.stage.addChild(model);
-        // Neo đáy-giữa để nhân vật đứng trong khung, vừa cả chiều cao lẫn chiều rộng.
+        // Close-up kiểu camera Meet: ưu tiên nửa người trên, chân bị cắt bớt.
         const fit = () => {
-          const scale = Math.min(app.screen.width / model.width, app.screen.height / model.height);
+          const scale = (app.screen.height * 2.6) / model.height;
           model.scale.set(scale);
-          model.anchor.set(0.5, 1);
+          model.anchor.set(0.5, 0);
           model.x = app.screen.width / 2;
-          model.y = app.screen.height;
+          model.y = app.screen.height * 0.06;
         };
         fit();
         try { model.motion("Idle"); } catch (error) { /* model không có motion Idle */ }
