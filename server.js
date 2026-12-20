@@ -46,6 +46,8 @@ const state = {
   agents: [],
   messages: [],
   notes: "",
+  meetingMode: "roundtable", // roundtable | focus | debate | brainstorm
+  focusAgentId: "",
 };
 
 const clients = new Set();
@@ -89,6 +91,8 @@ function publicState() {
     agents: state.agents,
     messages: state.messages.slice(-80),
     notes: state.notes,
+    meetingMode: state.meetingMode,
+    focusAgentId: state.focusAgentId,
     settings: {
       mode: state.settings.mode,
       baseUrl: state.settings.baseUrl,
@@ -145,12 +149,21 @@ function addMessage(message) {
   return entry;
 }
 
+const MODE_HINT = {
+  roundtable: "",
+  focus: "Chế độ tập trung: chỉ bạn được hỏi trực tiếp, trả lời thẳng vào câu hỏi.",
+  debate: "Chế độ phản biện: nêu rõ lập trường của bạn, chỉ ra điểm yếu trong ý kiến trước đó nếu có, giữ lịch sự.",
+  brainstorm: "Chế độ brainstorm: đưa 2-3 ý tưởng cụ thể, táo bạo nhưng khả thi, xây trên ý người khác khi được.",
+};
+
 async function callAgent(agent) {
   const settings = state.settings;
   const others = state.agents.filter((a) => a.id !== agent.id).map((a) => a.name).join(", ");
+  const modeHint = MODE_HINT[state.meetingMode] || "";
   const system = [
     `Bạn là ${agent.name}, một agent trong cuộc họp nhóm với người dùng và các agent khác${others ? ` (${others})` : ""}.`,
     `Vai trò của bạn: ${agent.role}`,
+    modeHint,
     "Trả lời ngắn gọn (tối đa ~120 từ), đúng vai trò, bằng tiếng Việt. Không lặp lại toàn bộ hội thoại.",
     state.notes ? `Ghi chú chung của cuộc họp:\n${state.notes}` : "",
   ].filter(Boolean).join("\n");
@@ -201,15 +214,25 @@ async function callAgent(agent) {
   return text;
 }
 
+function agentsForTurn() {
+  if (state.meetingMode === "focus" && state.focusAgentId) {
+    const picked = state.agents.find((a) => a.id === state.focusAgentId);
+    return picked ? [picked] : state.agents.slice(0, 1);
+  }
+  return [...state.agents];
+}
+
 async function runAgents() {
   if (working) {
     return;
   }
+  const targets = agentsForTurn();
+  if (!targets.length) return;
   working = true;
   broadcast();
   try {
     // Chạy song song: mỗi agent độc lập, tổng thời gian = agent chậm nhất.
-    await Promise.all([...state.agents].map(async (agent) => {
+    await Promise.all(targets.map(async (agent) => {
       agent.status = "thinking";
       broadcast();
       try {
@@ -347,6 +370,16 @@ const server = http.createServer(async (req, res) => {
       });
       runAgents().catch((error) => console.error("runAgents:", error));
       sendJson(res, 202, { ok: true });
+      return;
+    }
+
+    if (pathname === "/api/mode" && req.method === "POST") {
+      const body = await readJson(req);
+      const allowed = ["roundtable", "focus", "debate", "brainstorm"];
+      if (allowed.includes(body.mode)) state.meetingMode = body.mode;
+      if (typeof body.focusAgentId === "string") state.focusAgentId = body.focusAgentId;
+      broadcast();
+      sendJson(res, 200, { ok: true, meetingMode: state.meetingMode, focusAgentId: state.focusAgentId });
       return;
     }
 

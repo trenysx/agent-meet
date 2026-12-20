@@ -290,6 +290,13 @@
       <button class="icon-btn" id="round-btn" title="Vòng thảo luận giữa các agent">↻</button>
       <button class="icon-btn" id="add-agent-btn" title="Thêm agent">＋</button>
       <button class="icon-btn" id="settings-btn" title="Cài đặt">⚙</button>
+            <select id="mode-select" title="Chế độ họp" style="width:auto;padding:7px 10px;border-radius:10px;font-size:12px;">
+        <option value="roundtable">Hội ý (tất cả)</option>
+        <option value="focus">Tập trung 1 agent</option>
+        <option value="debate">Phản biện</option>
+        <option value="brainstorm">Brainstorm</option>
+      </select>
+      <select id="focus-agent" title="Agent được hỏi khi Tập trung" style="width:auto;padding:7px 10px;border-radius:10px;font-size:12px;display:none;max-width:150px;"></select>
       <div class="people-count" title="Số người tham gia">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="9" cy="8" r="3"/><path d="M3 19a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.5"/><path d="M15 19a5 5 0 0 1 6-4.5"/></svg>
         <span id="people-count">2</span>
@@ -304,6 +311,7 @@
       <div class="ask-ai-menu" id="ask-ai-menu">
         <button id="ai-summary">✦ Tóm tắt cuộc họp</button>
         <button id="ai-actions">✦ Rút ra việc cần làm</button>
+        <button id="ai-reset">🧹 Làm mới cuộc họp</button>
         <button id="ai-ask">✦ Hỏi nhanh trong chat</button>
       </div>
       <button class="ask-ai" id="ask-ai-btn"><span class="sparkle">✦</span> Ask AI</button>
@@ -423,7 +431,7 @@
 
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => Array.from(document.querySelectorAll(selector));
-const state = { agents: [], messages: [], notes: "", settings: {}, working: false };
+const state = { agents: [], messages: [], notes: "", settings: {}, working: false, meetingMode: "roundtable", focusAgentId: "" };
 const muted = new Set();
 const camerasOff = new Set();
 const spoken = new Set();
@@ -480,8 +488,22 @@ function render() {
   renderMessages();
   renderParticipants();
   renderWorking();
+  renderModes();
   const count = state.agents.length + 1;
   $("#people-count").textContent = count;
+}
+
+function renderModes() {
+  const modeSel = $("#mode-select");
+  const focusSel = $("#focus-agent");
+  if (!modeSel || !focusSel) return;
+  if (modeSel.value !== state.meetingMode) modeSel.value = state.meetingMode || "roundtable";
+  const opts = ['<option value="">(chọn agent)</option>']
+    .concat(state.agents.map(a => '<option value="'+escapeHtml(a.id)+'">'+escapeHtml(a.name)+'</option>'))
+    .join("");
+  if (focusSel.innerHTML !== opts) focusSel.innerHTML = opts;
+  if (focusSel.value !== (state.focusAgentId || "")) focusSel.value = state.focusAgentId || "";
+  focusSel.style.display = state.meetingMode === "focus" ? "" : "none";
 }
 
 function renderAgents() {
@@ -563,14 +585,20 @@ function mountLive2D(slot) {
           const blink = (t % 4) < 0.12 ? 0 : 1;
           set("ParamEyeLOpen", blink);
           set("ParamEyeROpen", blink);
-          const busy = state.agents[0] && state.agents[0].status === "thinking";
+          const busy = state.agents.some((a) => a.status === "thinking");
           set("ParamMouthOpenY", busy ? (Math.sin(t * 12) + 1) / 2 * 0.7 : 0.05);
         });
+        // shortcut: render() rebuilds stage; attach canvas now if a slot exists.
+        // upgrade: keep the tile DOM stable instead of full innerHTML rebuild.
+        const current = document.querySelector(".live2d-slot");
+        if (current) { current.textContent = ""; current.appendChild(app.view); }
       })
       .catch((error) => {
         live2d.loading = false;
         live2d.error = "Live2D lỗi: " + error.message;
         console.error("Live2D load lỗi:", error);
+        const current = document.querySelector(".live2d-slot");
+        if (current) current.textContent = live2d.error;
       });
   }
   if (live2d.error) {
@@ -742,23 +770,23 @@ const MIC_ERRORS = {
 
 async function toggleMic() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) { toast("Cửa sổ này không hỗ trợ nhận giọng nói (Web Speech API). Mở bằng Edge/Chrome để dùng mic."); return; }
+  if (!SR) { toast("Cửa sổ này không hỗ trợ nhận giọng nói. Mở http://127.0.0.1:4321 bằng Edge/Chrome để dùng mic."); return; }
   if (micOn) {
     micOn = false;
-    if (recognition) recognition.stop();
+    if (recognition) { try { recognition.stop(); } catch {} }
     $("#mic-btn").classList.remove("recording");
     $("#chat-input").placeholder = "Nói gì đó với cả phòng...";
     return;
   }
   // Xin quyền mic trước: nhiều webview chỉ cấp quyền sau khi getUserMedia được gọi.
-  try {
-    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+  if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+    try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      stream.getTracks().forEach(track => track.stop());
+      stream.getTracks().forEach((track) => track.stop());
+    } catch (error) {
+      // Không chặn cứng: một số webview vẫn cho SpeechRecognition dù getUserMedia lỗi.
+      console.warn("getUserMedia:", error);
     }
-  } catch (error) {
-    toast("Không lấy được mic: " + error.message);
-    return;
   }
   micOn = true;
   stopSpeaking(); // tránh loa đọc vào mic
@@ -787,6 +815,7 @@ async function toggleMic() {
     if (["not-allowed", "service-not-allowed", "audio-capture"].includes(event.error)) {
       micOn = false;
       $("#mic-btn").classList.remove("recording");
+      $("#chat-input").placeholder = "Nói gì đó với cả phòng...";
     }
   };
   recognition.onend = () => {
@@ -795,7 +824,13 @@ async function toggleMic() {
       try { recognition.start(); $("#mic-btn").classList.add("recording"); } catch { micOn = false; }
     }
   };
-  recognition.start();
+  try {
+    recognition.start();
+  } catch (error) {
+    micOn = false;
+    toast("Không bật được mic: " + error.message);
+    return;
+  }
   $("#mic-btn").classList.add("recording");
   $("#chat-input").placeholder = "🎤 Đang nghe...";
 }
@@ -962,10 +997,28 @@ function wireEvents() {
   $("#notes-reload").addEventListener("click", () => { $("#notes-text").value = state.notes || ""; });
 
   const askMenu = $("#ask-ai-menu");
+  async function syncMode() {
+    const meetingMode = $("#mode-select").value;
+    const focusAgentId = $("#focus-agent").value;
+    try { await api("/api/mode", { method: "POST", body: JSON.stringify({ mode: meetingMode, focusAgentId }) }); }
+    catch (error) { toast("Đổi chế độ lỗi: " + error.message); }
+  }
+  $("#mode-select").addEventListener("change", () => {
+    $("#focus-agent").style.display = $("#mode-select").value === "focus" ? "" : "none";
+    syncMode();
+  });
+  $("#focus-agent").addEventListener("change", syncMode);
+
   $("#ask-ai-btn").addEventListener("click", () => askMenu.classList.toggle("open"));
   $("#ai-summary").addEventListener("click", () => { askMenu.classList.remove("open"); sendMessage("Tóm tắt cuộc họp đến giờ và các quyết định đã chốt."); openPanel("chat"); });
   $("#ai-actions").addEventListener("click", () => { askMenu.classList.remove("open"); sendMessage("Rút ra danh sách việc cần làm kèm người phụ trách từ cuộc họp đến giờ."); openPanel("chat"); });
   $("#ai-ask").addEventListener("click", () => { askMenu.classList.remove("open"); openPanel("chat"); $("#chat-input").focus(); });
+  $("#ai-reset").addEventListener("click", async () => {
+    askMenu.classList.remove("open");
+    if (!confirm("Xóa tin nhắn và ghi chú cuộc họp này?")) return;
+    try { await api("/api/reset", { method: "POST" }); toast("Đã làm mới cuộc họp."); }
+    catch (error) { toast("Lỗi: " + error.message); }
+  });
 
   $("#stage").addEventListener("click", onAgentAction);
   $("#participants").addEventListener("click", onAgentAction);
@@ -992,3 +1045,5 @@ connect();
 </script>
 </body>
 </html>
+
+
