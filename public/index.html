@@ -573,20 +573,65 @@ function pickVoice() {
   return voices.find(v => /^vi/i.test(v.lang)) || null;
 }
 
+let currentAudio = null;
+let speakToken = 0;
+
+function stopSpeaking() {
+  speakToken++;
+  if (currentAudio) { try { currentAudio.pause(); } catch {} currentAudio = null; }
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+}
+
 function speakNewMessages() {
-  if (!speakerOn || !("speechSynthesis" in window)) return;
-  const voice = pickVoice();
+  if (!speakerOn) return;
   for (const message of state.messages.slice(-6)) {
     if (message.kind !== "agent" || muted.has(message.authorId) || spoken.has(message.id)) continue;
     spoken.add(message.id);
-    const text = cleanForSpeech(message.text);
-    if (!text) continue;
+    speakText(message.text);
+  }
+}
+
+function speakText(raw) {
+  const text = cleanForSpeech(raw);
+  if (!text) return;
+  stopSpeaking();
+  const voice = pickVoice();
+  if (voice) {
     const utterance = new SpeechSynthesisUtterance(text);
-    if (voice) utterance.voice = voice;
-    utterance.lang = voice ? voice.lang : "vi-VN";
+    utterance.voice = voice;
+    utterance.lang = voice.lang;
     utterance.rate = 1.05;
     speechSynthesis.speak(utterance);
+    return;
   }
+  // Máy không có giọng tiếng Việt: đọc bằng TTS tiếng Việt online (cần mạng).
+  speakOnline(text);
+}
+
+function speakOnline(text) {
+  const chunks = [];
+  let rest = text;
+  while (rest.length) {
+    let cut = Math.min(180, rest.length);
+    if (cut < rest.length) {
+      const space = rest.lastIndexOf(" ", cut);
+      if (space > 60) cut = space;
+    }
+    chunks.push(rest.slice(0, cut).trim());
+    rest = rest.slice(cut).trim();
+  }
+  const token = ++speakToken;
+  const playNext = () => {
+    if (token !== speakToken || !chunks.length) return;
+    const chunk = chunks.shift();
+    const url = "https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=vi&q=" + encodeURIComponent(chunk);
+    const audio = new Audio(url);
+    currentAudio = audio;
+    audio.onended = playNext;
+    audio.onerror = playNext;
+    audio.play().catch(playNext);
+  };
+  playNext();
 }
 
 function refreshVoices() {
@@ -614,6 +659,7 @@ function toggleMic() {
     return;
   }
   micOn = true;
+  stopSpeaking(); // tránh loa đọc vào mic
   recognition = new SR();
   recognition.lang = "vi-VN";
   recognition.continuous = true;
@@ -755,7 +801,7 @@ function wireEvents() {
   $("#speaker-btn").addEventListener("click", () => {
     speakerOn = !speakerOn;
     $("#speaker-btn").classList.toggle("active", speakerOn);
-    if (!speakerOn && "speechSynthesis" in window) speechSynthesis.cancel();
+    if (!speakerOn) stopSpeaking();
   });
   $("#camera-btn").addEventListener("click", () => {
     const allOff = state.agents.every(a => camerasOff.has(a.id));
