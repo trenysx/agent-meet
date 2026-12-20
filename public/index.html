@@ -731,13 +731,33 @@ function refreshVoices() {
     : "Máy chưa có giọng tiếng Việt (chỉ English) nên giọng đọc sẽ sai. Cài thêm: Settings > Time & language > Language & region > Vietnamese > Speech.";
 }
 
-function toggleMic() {
+const MIC_ERRORS = {
+  "not-allowed": "Bạn chưa cho phép dùng mic. Vào Settings > Privacy > Microphone (hoặc quyền của app) để bật.",
+  "service-not-allowed": "Dịch vụ nhận giọng nói bị chặn trong cửa sổ này. Thử mở bằng Edge/Chrome.",
+  "audio-capture": "Không tìm thấy mic hoặc mic đang bị app khác chiếm.",
+  network: "Cần mạng để nhận giọng nói (dịch vụ speech online).",
+  "no-speech": "Không nghe thấy gì - thử nói gần mic hơn.",
+  aborted: "",
+};
+
+async function toggleMic() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) { toast("Trình duyệt/cửa sổ này không hỗ trợ mic (Web Speech API). Mở bằng Edge/Chrome để dùng mic."); return; }
+  if (!SR) { toast("Cửa sổ này không hỗ trợ nhận giọng nói (Web Speech API). Mở bằng Edge/Chrome để dùng mic."); return; }
   if (micOn) {
     micOn = false;
     if (recognition) recognition.stop();
     $("#mic-btn").classList.remove("recording");
+    $("#chat-input").placeholder = "Nói gì đó với cả phòng...";
+    return;
+  }
+  // Xin quyền mic trước: nhiều webview chỉ cấp quyền sau khi getUserMedia được gọi.
+  try {
+    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream.getTracks().forEach(track => track.stop());
+    }
+  } catch (error) {
+    toast("Không lấy được mic: " + error.message);
     return;
   }
   micOn = true;
@@ -762,7 +782,12 @@ function toggleMic() {
     }
   };
   recognition.onerror = (event) => {
-    if (event.error === "not-allowed") { toast("Bạn chưa cho phép dùng mic."); micOn = false; }
+    const message = MIC_ERRORS[event.error] ?? `Mic lỗi: ${event.error}`;
+    if (message) toast(message);
+    if (["not-allowed", "service-not-allowed", "audio-capture"].includes(event.error)) {
+      micOn = false;
+      $("#mic-btn").classList.remove("recording");
+    }
   };
   recognition.onend = () => {
     $("#mic-btn").classList.remove("recording");
@@ -772,6 +797,7 @@ function toggleMic() {
   };
   recognition.start();
   $("#mic-btn").classList.add("recording");
+  $("#chat-input").placeholder = "🎤 Đang nghe...";
 }
 
 // ---------- actions ----------
