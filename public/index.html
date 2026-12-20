@@ -6,163 +6,359 @@
 <title>Agent Meet</title>
 <style>
   :root {
-    --bg: #0a0a0a; --panel: #141414; --panel-2: #1b1b1b; --line: #262626;
-    --text: #ffffff; --dim: #9a9a9a; --faint: #666666; --danger: #ff5555;
+    --glass: rgba(18, 19, 20, 0.72);
+    --glass-strong: rgba(14, 15, 16, 0.86);
+    --line: rgba(255, 255, 255, 0.12);
+    --line-soft: rgba(255, 255, 255, 0.10);
+    --text: #f2f2f2;
+    --dim: #b9b9b9;
+    --faint: #808080;
+    --danger: #e05c5c;
+    --accent-a: #6a8dff;
+    --accent-b: #b06aff;
+    --radius: 20px;
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
   body {
-    margin: 0; background: var(--bg); color: var(--text);
+    margin: 0; color: var(--text); overflow: hidden;
     font-family: "Segoe UI", system-ui, sans-serif; font-size: 14px;
-    display: flex; flex-direction: column; overflow: hidden;
+    background: #0b0c0d;
   }
-  button, input, textarea { font: inherit; color: inherit; }
+  /* Nền tối mờ, tương phản thấp */
+  body::before {
+    content: ""; position: fixed; inset: -10%;
+    background:
+      radial-gradient(38% 42% at 22% 28%, rgba(106, 141, 255, 0.16), transparent 70%),
+      radial-gradient(34% 38% at 78% 18%, rgba(176, 106, 255, 0.12), transparent 70%),
+      radial-gradient(46% 46% at 68% 82%, rgba(90, 200, 190, 0.08), transparent 70%),
+      radial-gradient(30% 30% at 12% 78%, rgba(255, 255, 255, 0.05), transparent 70%),
+      linear-gradient(160deg, #101113, #0a0b0c 55%, #0e0f11);
+    filter: blur(2px);
+    z-index: -1;
+  }
+  button, input, textarea, select { font: inherit; color: inherit; }
   button {
-    background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px;
-    padding: 8px 12px; cursor: pointer; transition: background .15s, border-color .15s;
+    background: rgba(255,255,255,0.06); border: 1px solid var(--line); border-radius: 10px;
+    padding: 8px 12px; cursor: pointer; transition: background .15s, border-color .15s, transform .1s;
   }
-  button:hover { background: #262626; border-color: #3a3a3a; }
-  button.primary { background: #ffffff; color: #000; border-color: #ffffff; font-weight: 600; }
-  button.primary:hover { background: #dcdcdc; }
+  button:hover { background: rgba(255,255,255,0.12); }
+  button:active { transform: scale(0.97); }
+  button.primary { background: #f2f2f2; color: #111; border-color: #f2f2f2; font-weight: 600; }
   button.danger { color: var(--danger); }
-  button.active { outline: 2px solid #ffffff; }
+  button.active { border-color: rgba(255,255,255,0.4); background: rgba(255,255,255,0.14); }
   input[type="text"], input[type="password"], textarea, select {
-    background: #101010; border: 1px solid var(--line); border-radius: 8px;
-    padding: 9px 11px; width: 100%; outline: none;
+    background: rgba(0,0,0,0.35); border: 1px solid var(--line); border-radius: 10px;
+    padding: 9px 11px; width: 100%; outline: none; color: var(--text);
   }
-  input:focus, textarea:focus { border-color: #4a4a4a; }
+  select option { background: #16171a; color: #f2f2f2; }
+  input:focus, textarea:focus, select:focus { border-color: rgba(255,255,255,0.35); }
 
-  header {
-    display: flex; align-items: center; gap: 12px; padding: 10px 16px;
-    border-bottom: 1px solid var(--line); background: #0d0d0d;
+  /* Khung chính kính mờ */
+  .shell {
+    position: absolute; inset: 18px;
+    display: flex; flex-direction: column;
+    background: var(--glass);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    backdrop-filter: blur(24px) saturate(130%);
+    -webkit-backdrop-filter: blur(24px) saturate(130%);
+    overflow: hidden;
+    box-shadow: 0 24px 80px rgba(0,0,0,0.5);
   }
-  .brand { font-weight: 700; letter-spacing: 2px; }
-  .brand span { color: var(--dim); font-weight: 400; letter-spacing: 0; }
-  .conn { margin-left: auto; font-size: 12px; color: var(--dim); display: flex; align-items: center; gap: 6px; }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
-  .dot.on { background: #7bd88f; }
 
-  main { flex: 1; display: flex; min-height: 0; }
+  /* Top bar */
+  .topbar {
+    display: flex; align-items: center; gap: 14px;
+    padding: 12px 18px; border-bottom: 1px solid var(--line-soft);
+    flex: none;
+  }
+  .brand { font-weight: 700; letter-spacing: 2px; font-size: 13px; }
+  .brand span { color: var(--faint); font-weight: 400; letter-spacing: 0; margin-left: 8px; }
+  .room-name { font-size: 13px; color: var(--dim); padding-left: 12px; border-left: 1px solid var(--line-soft); }
+  .timer {
+    font-variant-numeric: tabular-nums; font-size: 12px; color: var(--dim);
+    background: rgba(255,255,255,0.05); border: 1px solid var(--line-soft);
+    border-radius: 999px; padding: 4px 10px;
+  }
+  .live { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: 1px; }
+  .live .dot { width: 7px; height: 7px; border-radius: 50%; background: #7bd88f; box-shadow: 0 0 8px rgba(123,216,143,.6); animation: livepulse 2.4s infinite; }
+  @keyframes livepulse { 50% { opacity: .35; } }
+  .top-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+  .icon-btn { width: 34px; height: 34px; padding: 0; display: grid; place-items: center; border-radius: 10px; }
+  .people-count { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--dim); padding-left: 8px; border-left: 1px solid var(--line-soft); }
+
+  /* Body */
+  .body { flex: 1; display: flex; min-height: 0; position: relative; }
+
+  /* Main stage */
   .stage {
-    flex: 1; padding: 14px; display: grid; gap: 12px; align-content: start;
-    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-    overflow-y: auto;
+    flex: 1; padding: 16px; display: grid; gap: 12px; align-content: start;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    overflow-y: auto; min-width: 0;
   }
   .tile {
-    background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
-    display: flex; flex-direction: column; min-height: 210px; overflow: hidden;
+    background: rgba(255,255,255,0.03);
+    border: 1px solid var(--line-soft); border-radius: 16px;
+    display: flex; flex-direction: column; overflow: hidden;
+    min-height: 230px; position: relative;
+    transition: box-shadow .3s, border-color .3s;
   }
-  .tile-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
-  .avatar {
-    width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
-    font-size: 12px; font-weight: 700; color: #000; flex: none;
+  .tile.thinking {
+    border-color: rgba(255,255,255,0.22);
+    box-shadow: 0 0 0 1px rgba(255,255,255,0.10), 0 0 28px rgba(255,255,255,0.07);
   }
-  .tile-name { font-weight: 600; }
-  .tile-status { margin-left: auto; font-size: 11px; color: var(--faint); text-transform: uppercase; letter-spacing: 1px; }
-  .tile-status.thinking { color: #ffd166; }
   .tile-screen {
-    position: relative; height: 150px; overflow: hidden;
-    display: grid; place-items: center; background: #101010;
+    position: relative; flex: 1; min-height: 150px;
+    display: grid; place-items: center; background: rgba(0,0,0,0.25); overflow: hidden;
   }
-  .tile-screen .cam {
-    position: absolute; inset: 0; width: 100%; height: 100%;
-    object-fit: cover; display: block;
-  }
+  .tile-screen .cam { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
   .tile-screen.hidden-screen .cam { display: none; }
-  .tile-screen.hidden-screen .tile-big-avatar { opacity: .45; }
-  .tile.thinking { border-color: #ffd166; box-shadow: 0 0 0 1px rgba(255, 209, 102, .35); }
-  .tile-reply {
-    padding: 9px 12px; font-size: 12px; line-height: 1.45; color: #d7d7d7;
-    max-height: 80px; overflow-y: auto; white-space: pre-wrap; word-break: break-word;
-  }
+  .tile-screen.hidden-screen .tile-big-avatar { opacity: .4; }
   .tile-big-avatar {
-    width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center;
-    font-size: 26px; font-weight: 700; color: #000;
+    width: 70px; height: 70px; border-radius: 50%; display: grid; place-items: center;
+    font-size: 26px; font-weight: 700; color: #111;
   }
-  .tile-role { padding: 0 12px 8px; font-size: 11px; color: var(--faint); }
-  .tile-foot { display: flex; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--line); }
-  .tile-foot button { flex: 1; padding: 6px 8px; font-size: 12px; }
+  .tile-badge {
+    position: absolute; left: 10px; bottom: 10px; z-index: 2;
+    display: flex; align-items: center; gap: 6px;
+    background: rgba(0,0,0,0.55); border: 1px solid var(--line-soft);
+    border-radius: 999px; padding: 3px 9px; font-size: 11px;
+    backdrop-filter: blur(10px);
+  }
+  .tile-badge .mic-ico { opacity: .55; width: 12px; height: 12px; }
+  .tile.thinking .tile-badge .mic-ico { opacity: 1; color: #ffd166; }
+  .tile-hover-actions {
+    position: absolute; right: 8px; top: 8px; z-index: 2; display: flex; gap: 6px;
+    opacity: 0; transition: opacity .15s;
+  }
+  .tile:hover .tile-hover-actions { opacity: 1; }
+  .tile-hover-actions button {
+    width: 28px; height: 28px; padding: 0; border-radius: 8px; font-size: 12px;
+    background: rgba(0,0,0,0.55); backdrop-filter: blur(10px);
+  }
+  .tile-reply {
+    padding: 9px 12px; font-size: 12px; line-height: 1.45; color: var(--dim);
+    max-height: 66px; overflow-y: auto; white-space: pre-wrap; word-break: break-word;
+    border-top: 1px solid var(--line-soft);
+  }
+  .tile-role {
+    padding: 0 12px 9px; font-size: 10px; color: var(--faint);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
 
-  aside.chat {
-    width: 340px; border-left: 1px solid var(--line); display: flex; flex-direction: column;
-    background: #0d0d0d; min-height: 0;
+  /* Side panel */
+  .side-panel {
+    position: absolute; top: 0; right: 0; bottom: 0; width: 360px; z-index: 5;
+    display: flex; flex-direction: column;
+    background: var(--glass-strong);
+    border-left: 1px solid var(--line);
+    backdrop-filter: blur(24px) saturate(130%);
+    -webkit-backdrop-filter: blur(24px) saturate(130%);
+    transform: translateX(105%); transition: transform .28s ease;
   }
-  .chat-head { padding: 10px 14px; border-bottom: 1px solid var(--line); font-weight: 600; font-size: 13px; color: var(--dim); letter-spacing: 1px; }
-  .messages { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
-  .msg { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: var(--panel); }
-  .msg.user { border-color: #3d3d3d; background: #191919; }
+  .side-panel.open { transform: translateX(0); }
+  .panel-tabs { display: flex; gap: 4px; padding: 10px 10px 0; border-bottom: 1px solid var(--line-soft); }
+  .panel-tab {
+    flex: 1; border: 0; border-radius: 10px 10px 0 0; background: transparent;
+    padding: 9px 6px; font-size: 12px; color: var(--faint);
+  }
+  .panel-tab.active { color: var(--text); background: rgba(255,255,255,0.06); }
+  .panel-pane { flex: 1; min-height: 0; display: none; flex-direction: column; }
+  .panel-pane.active { display: flex; }
+  .messages { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 9px; }
+  .msg { border: 1px solid var(--line-soft); border-radius: 12px; padding: 8px 10px; background: rgba(255,255,255,0.03); }
+  .msg.user { background: rgba(255,255,255,0.07); border-color: var(--line); }
   .msg.system { border-style: dashed; color: var(--dim); font-size: 12px; }
   .msg-head { display: flex; gap: 8px; align-items: baseline; margin-bottom: 3px; }
   .msg-author { font-weight: 600; font-size: 12px; }
   .msg-time { margin-left: auto; font-size: 10px; color: var(--faint); }
   .msg-text { font-size: 13px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
-  .chat-input { display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--line); }
+  .chat-input { display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--line-soft); }
   .chat-input input { flex: 1; }
   .chat-input button { flex: none; }
-
-  .controls {
-    display: flex; justify-content: center; align-items: center; gap: 10px;
-    padding: 12px; border-top: 1px solid var(--line); background: #0d0d0d; flex-wrap: wrap;
+  .participants-list { flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .participant {
+    display: flex; align-items: center; gap: 10px; padding: 8px 10px;
+    border: 1px solid var(--line-soft); border-radius: 12px; background: rgba(255,255,255,0.03);
   }
-  .mic { border-radius: 50%; width: 46px; height: 46px; padding: 0; font-size: 18px; }
-  .mic.recording { background: var(--danger); border-color: var(--danger); color: #fff; animation: pulse 1.2s infinite; }
-  @keyframes pulse { 50% { box-shadow: 0 0 0 6px rgba(255,85,85,.15); } }
-  .working-bar { text-align: center; font-size: 12px; color: #ffd166; padding: 6px; border-top: 1px solid var(--line); background: #0d0d0d; min-height: 30px; }
+  .participant .avatar { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; color: #111; flex: none; }
+  .participant .p-name { font-weight: 600; font-size: 13px; }
+  .participant .p-status { font-size: 11px; color: var(--faint); }
+  .participant .p-actions { margin-left: auto; display: flex; gap: 6px; }
+  .participant .p-actions button { padding: 4px 8px; font-size: 11px; }
+  .notes-wrap { flex: 1; display: flex; flex-direction: column; gap: 8px; padding: 12px; }
+  .notes-wrap textarea { flex: 1; resize: none; }
+  .notes-actions { display: flex; gap: 8px; justify-content: flex-end; }
 
+  /* Bottom dock */
+  .dock-wrap { flex: none; display: flex; justify-content: center; padding: 10px 16px 16px; position: relative; }
+  .working-bar { position: absolute; top: -6px; left: 0; right: 0; text-align: center; font-size: 11px; color: #ffd166; pointer-events: none; }
+  .dock {
+    display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+    background: rgba(10, 11, 12, 0.82);
+    border: 1px solid var(--line); border-radius: 999px;
+    backdrop-filter: blur(28px) saturate(140%);
+    -webkit-backdrop-filter: blur(28px) saturate(140%);
+    box-shadow: 0 12px 40px rgba(0,0,0,0.55);
+  }
+  .dock-btn {
+    width: 44px; height: 44px; padding: 0; border-radius: 50%;
+    display: grid; place-items: center; position: relative;
+    background: rgba(255,255,255,0.07); border: 1px solid var(--line-soft);
+  }
+  .dock-btn:hover { background: rgba(255,255,255,0.14); }
+  .dock-btn svg { width: 19px; height: 19px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .dock-btn.off { background: rgba(224, 92, 92, 0.18); border-color: rgba(224, 92, 92, 0.35); color: #ffb3b3; }
+  .dock-btn.recording { background: var(--danger); border-color: var(--danger); color: #fff; animation: pulse 1.2s infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 6px rgba(224,92,92,.15); } }
+  .dock-btn.leave { background: rgba(224, 92, 92, 0.85); border-color: rgba(224, 92, 92, 0.9); color: #fff; width: 52px; border-radius: 999px; }
+  .dock-btn.leave:hover { background: var(--danger); }
+  .dock-btn .badge-count {
+    position: absolute; top: -3px; right: -3px; background: #f2f2f2; color: #111;
+    border-radius: 999px; font-size: 9px; font-weight: 700; padding: 1px 5px;
+  }
+
+  /* Ask AI pill */
+  .ask-ai-wrap { position: absolute; right: 20px; bottom: 96px; z-index: 6; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+  .ask-ai {
+    display: flex; align-items: center; gap: 8px;
+    padding: 10px 16px; border-radius: 999px;
+    background: rgba(12, 13, 18, 0.85);
+    border: 1px solid rgba(122, 141, 255, 0.55);
+    color: #e8e9ff; font-size: 13px; font-weight: 600;
+    box-shadow: 0 0 22px rgba(106, 141, 255, 0.22), inset 0 0 14px rgba(176, 106, 255, 0.08);
+    backdrop-filter: blur(18px);
+  }
+  .ask-ai:hover { box-shadow: 0 0 30px rgba(106, 141, 255, 0.35); }
+  .ask-ai .sparkle { color: #a8b6ff; }
+  .ask-ai-menu {
+    display: none; flex-direction: column; gap: 6px; min-width: 220px;
+    background: var(--glass-strong); border: 1px solid var(--line);
+    border-radius: 14px; padding: 8px; backdrop-filter: blur(24px);
+  }
+  .ask-ai-menu.open { display: flex; }
+  .ask-ai-menu button { text-align: left; border-radius: 10px; font-size: 13px; }
+
+  /* Dialogs */
   dialog {
-    border: 1px solid var(--line); border-radius: 14px; background: var(--panel);
+    border: 1px solid var(--line); border-radius: 16px; background: var(--glass-strong);
     color: var(--text); padding: 0; width: min(520px, calc(100vw - 32px));
+    backdrop-filter: blur(24px);
   }
-  dialog::backdrop { background: rgba(0,0,0,.6); }
+  dialog::backdrop { background: rgba(0,0,0,0.55); }
   .dialog-body { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
-  .dialog-title { font-weight: 700; letter-spacing: 1px; }
+  .dialog-title { font-weight: 700; letter-spacing: 1px; font-size: 13px; }
   .field { display: flex; flex-direction: column; gap: 5px; }
   .field label { font-size: 12px; color: var(--dim); }
   .hint { font-size: 11px; color: var(--faint); }
   .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
-  .row { display: flex; gap: 8px; align-items: center; }
-  .row > * { flex: 1; }
-  .row > button { flex: none; }
+
   #toast {
-    position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%);
-    background: #fff; color: #000; border-radius: 8px; padding: 9px 14px; font-weight: 600;
-    opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 10;
+    position: fixed; bottom: 110px; left: 50%; transform: translateX(-50%);
+    background: #f2f2f2; color: #111; border-radius: 10px; padding: 9px 14px; font-weight: 600;
+    opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 20;
   }
   #toast.show { opacity: 1; }
-  @media (max-width: 900px) {
-    main { flex-direction: column; }
-    aside.chat { width: auto; height: 40%; border-left: none; border-top: 1px solid var(--line); }
+
+  @media (max-width: 920px) {
+    .side-panel { width: min(360px, 92vw); }
+    .stage { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+    .room-name { display: none; }
   }
 </style>
 </head>
 <body>
-<header>
-  <div class="brand">AGENT <span>MEET</span></div>
-  <div class="conn"><span class="dot" id="conn-dot"></span><span id="conn-text">đang kết nối...</span></div>
-</header>
 
-<main>
-  <section class="stage" id="stage"></section>
-  <aside class="chat">
-    <div class="chat-head">HỘI THOẠI</div>
-    <div class="messages" id="messages"></div>
-    <div class="chat-input">
-      <input id="chat-input" type="text" placeholder="Nói gì đó với cả phòng... (Enter để gửi)">
-      <button class="primary" id="send-btn">Gửi</button>
+<div class="shell">
+  <header class="topbar">
+    <div class="brand">AGENT MEET<span>phòng họp AI</span></div>
+    <div class="room-name">Cuộc họp nhóm</div>
+    <div class="timer" id="timer">0:00:00</div>
+    <div class="live"><span class="dot"></span><span>đã mã hóa</span></div>
+    <div class="top-actions">
+      <button class="icon-btn" id="round-btn" title="Vòng thảo luận giữa các agent">↻</button>
+      <button class="icon-btn" id="add-agent-btn" title="Thêm agent">＋</button>
+      <button class="icon-btn" id="settings-btn" title="Cài đặt">⚙</button>
+      <div class="people-count" title="Số người tham gia">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="9" cy="8" r="3"/><path d="M3 19a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.5"/><path d="M15 19a5 5 0 0 1 6-4.5"/></svg>
+        <span id="people-count">2</span>
+      </div>
     </div>
-  </aside>
-</main>
+  </header>
 
-<div class="working-bar" id="working-bar"></div>
+  <div class="body">
+    <section class="stage" id="stage"></section>
 
-<div class="controls">
-  <button class="mic" id="mic-btn" title="Mic: nhận giọng nói (Web Speech API)">🎤</button>
-  <button id="speaker-btn" class="active" title="Bật/tắt giọng đọc trả lời">🔊 Loa</button>
-  <button id="round-btn" title="Cho các agent tự thảo luận một vòng">🔁 Vòng thảo luận</button>
-  <button id="add-agent-btn">+ Agent</button>
-  <button id="notes-btn">📝 Ghi chú</button>
-  <button id="settings-btn">⚙ Cài đặt</button>
-  <button id="reset-btn" class="danger">Xóa phòng</button>
+    <div class="ask-ai-wrap">
+      <div class="ask-ai-menu" id="ask-ai-menu">
+        <button id="ai-summary">✦ Tóm tắt cuộc họp</button>
+        <button id="ai-actions">✦ Rút ra việc cần làm</button>
+        <button id="ai-ask">✦ Hỏi nhanh trong chat</button>
+      </div>
+      <button class="ask-ai" id="ask-ai-btn"><span class="sparkle">✦</span> Ask AI</button>
+    </div>
+
+    <aside class="side-panel" id="side-panel">
+      <div class="panel-tabs">
+        <button class="panel-tab active" data-tab="chat">Chat</button>
+        <button class="panel-tab" data-tab="people">Người</button>
+        <button class="panel-tab" data-tab="notes">Ghi chú AI</button>
+      </div>
+
+      <div class="panel-pane active" id="pane-chat">
+        <div class="messages" id="messages"></div>
+        <div class="chat-input">
+          <input id="chat-input" type="text" placeholder="Nói gì đó với cả phòng...">
+          <button class="primary" id="send-btn">Gửi</button>
+        </div>
+      </div>
+
+      <div class="panel-pane" id="pane-people">
+        <div class="participants-list" id="participants"></div>
+      </div>
+
+      <div class="panel-pane" id="pane-notes">
+        <div class="notes-wrap">
+          <textarea id="notes-text" placeholder="Quyết định, việc cần làm, ngữ cảnh chung..."></textarea>
+          <div class="notes-actions">
+            <button id="notes-reload">Tải lại</button>
+            <button class="primary" id="notes-save">Lưu</button>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <div class="dock-wrap">
+    <div class="working-bar" id="working-bar"></div>
+    <div class="dock">
+      <button class="dock-btn" id="mic-btn" title="Mic - nhận giọng nói">
+        <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+      </button>
+      <button class="dock-btn" id="camera-btn" title="Bật/tắt camera tất cả">
+        <svg viewBox="0 0 24 24"><rect x="3" y="6" width="12" height="12" rx="2"/><path d="M15 10l6-3v10l-6-3z"/></svg>
+      </button>
+      <button class="dock-btn" id="share-btn" title="Chia sẻ màn hình (chưa hỗ trợ)" disabled style="opacity:.4;cursor:not-allowed">
+        <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+      </button>
+      <button class="dock-btn" id="hand-btn" title="Giơ tay">
+        <svg viewBox="0 0 24 24"><path d="M8 13V6a1.5 1.5 0 0 1 3 0v5"/><path d="M11 11V4a1.5 1.5 0 0 1 3 0v7"/><path d="M14 11V5a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 6h-1a6 6 0 0 1-6-6v-3l2 2"/></svg>
+      </button>
+      <button class="dock-btn active" id="speaker-btn" title="Phụ đề/đọc trả lời (TTS)">
+        <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 10a2.5 2.5 0 1 0 0 4"/><path d="M17 10a2.5 2.5 0 1 0 0 4"/></svg>
+      </button>
+      <button class="dock-btn" id="chat-btn" title="Chat">
+        <svg viewBox="0 0 24 24"><path d="M4 5h16v10H9l-5 4z"/></svg>
+      </button>
+      <button class="dock-btn" id="people-btn" title="Danh sách người">
+        <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 19a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.5"/><path d="M15 19a5 5 0 0 1 6-4.5"/></svg>
+      </button>
+      <button class="dock-btn leave" id="leave-btn" title="Rời phòng">
+        <svg viewBox="0 0 24 24"><path d="M6 3l4 4-2 2c1 3 3 5 6 6l2-2 4 4-2 2c-6 0-12-6-12-12z"/></svg>
+      </button>
+    </div>
+  </div>
 </div>
 
 <dialog id="agent-dialog">
@@ -174,21 +370,13 @@
   </form>
 </dialog>
 
-<dialog id="notes-dialog">
-  <div class="dialog-body">
-    <div class="dialog-title">GHI CHÚ CHUNG</div>
-    <textarea id="notes-text" rows="8" placeholder="Quyết định, việc cần làm, ngữ cảnh..."></textarea>
-    <div class="dialog-actions"><button id="notes-close">Đóng</button><button class="primary" id="notes-save">Lưu</button></div>
-  </div>
-</dialog>
-
 <dialog id="settings-dialog">
   <form method="dialog" class="dialog-body" id="settings-form">
     <div class="dialog-title">CÀI ĐẶT AI</div>
     <div class="field"><label>Engine</label>
       <select id="settings-mode">
-        <option value="opencode">opencode (dùng model của opencode, không cần model local)</option>
-        <option value="api">API OpenAI-compatible (Ollama, OpenAI, OpenRouter...)</option>
+        <option value="api">API OpenAI-compatible (NVIDIA, OpenAI, OpenRouter...)</option>
+        <option value="opencode">opencode (thử nghiệm - có thể chậm/treo)</option>
       </select>
     </div>
     <div id="opencode-fields">
@@ -206,9 +394,9 @@
           <option value="ollama">Ollama local</option>
         </select>
       </div>
-      <div class="field"><label>API base URL</label><input type="text" id="settings-url" placeholder="http://localhost:11434/v1"></div>
-      <div class="field"><label>Model</label><input type="text" id="settings-model" placeholder="qwen2.5:0.5b"></div>
-      <div class="field"><label>API key (NVIDIA, OpenAI, OpenRouter... - để trống nếu không cần)</label><input type="password" id="settings-key" placeholder="nvapi-... / sk-..."><div class="hint" id="settings-key-hint"></div></div>
+      <div class="field"><label>API base URL</label><input type="text" id="settings-url" placeholder="https://integrate.api.nvidia.com/v1"></div>
+      <div class="field"><label>Model</label><input type="text" id="settings-model" placeholder="qwen/qwen4-35b-a3b"></div>
+      <div class="field"><label>API key (NVIDIA, OpenAI, OpenRouter...)</label><input type="password" id="settings-key" placeholder="nvapi-... / sk-..."><div class="hint" id="settings-key-hint"></div></div>
     </div>
     <div class="field"><label>Giọng đọc (TTS)</label><select id="tts-voice"></select><div class="hint" id="tts-hint"></div></div>
     <div class="dialog-actions"><button value="cancel">Hủy</button><button class="primary" id="settings-save" value="save">Lưu</button></div>
@@ -221,13 +409,16 @@
 "use strict";
 
 const $ = (selector) => document.querySelector(selector);
+const $$ = (selector) => Array.from(document.querySelectorAll(selector));
 const state = { agents: [], messages: [], notes: "", settings: {}, working: false };
-const muted = new Set();       // agent id bị tắt tiếng
-const camerasOff = new Set();  // agent id tắt "camera" (không hiện output)
-const spoken = new Set();      // message id đã đọc
+const muted = new Set();
+const camerasOff = new Set();
+const spoken = new Set();
 let speakerOn = true;
 let micOn = false;
 let recognition = null;
+let handRaised = false;
+const startedAt = Date.now();
 
 function toast(text) {
   const el = $("#toast");
@@ -249,29 +440,35 @@ async function api(path, options = {}) {
   return response.json().catch(() => ({}));
 }
 
-function colorFor(agent) {
-  return agent.color || "#cfcfcf";
-}
-
+function colorFor(agent) { return agent.color || "#cfcfcf"; }
 function initials(name) {
   return (name || "?").trim().split(/\s+/).map(w => w[0]).join("").slice(0, 2).toUpperCase();
 }
-
 function escapeHtml(text) {
   return String(text ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
-
 function timeOf(ts) {
   return new Date(ts).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
 }
+
+// ---------- timer ----------
+setInterval(() => {
+  const total = Math.floor((Date.now() - startedAt) / 1000);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const el = $("#timer");
+  if (el) el.textContent = `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}, 1000);
 
 // ---------- render ----------
 function render() {
   renderAgents();
   renderMessages();
+  renderParticipants();
   renderWorking();
-  $("#conn-dot").classList.add("on");
-  $("#conn-text").textContent = "đã kết nối";
+  const count = state.agents.length + 1;
+  $("#people-count").textContent = count;
 }
 
 function renderAgents() {
@@ -283,22 +480,22 @@ function renderAgents() {
     const camOff = camerasOff.has(agent.id);
     const status = agent.status === "thinking" ? "đang nghĩ" : "sẵn sàng";
     tile.innerHTML = `
-      <div class="tile-head">
-        <div class="avatar" style="background:${colorFor(agent)}">${escapeHtml(initials(agent.name))}</div>
-        <div class="tile-name">${escapeHtml(agent.name)}</div>
-        <div class="tile-status ${agent.status === "thinking" ? "thinking" : ""}">${status}</div>
-      </div>
       <div class="tile-screen ${camOff ? "hidden-screen" : ""}">
         <div class="tile-big-avatar" style="background:${colorFor(agent)}">${escapeHtml(initials(agent.name))}</div>
         ${agent.avatar ? `<img class="cam" src="${escapeHtml(agent.avatar)}" alt="${escapeHtml(agent.name)}" onerror="this.remove()">` : ""}
+        <div class="tile-badge">
+          <svg class="mic-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+          <span>${escapeHtml(agent.name)}</span>
+          <span style="color:var(--faint)">· ${status}</span>
+        </div>
+        <div class="tile-hover-actions">
+          <button data-action="mute" data-id="${agent.id}" title="${muted.has(agent.id) ? "Bật tiếng" : "Tắt tiếng"}">${muted.has(agent.id) ? "🔇" : "🔊"}</button>
+          <button data-action="camera" data-id="${agent.id}" title="${camOff ? "Bật cam" : "Tắt cam"}">${camOff ? "📷" : "🚫"}</button>
+          <button data-action="kick" data-id="${agent.id}" title="Mời ra" class="danger">✕</button>
+        </div>
       </div>
       <div class="tile-reply">${escapeHtml(agent.lastReply || "(chưa nói gì)")}</div>
-      <div class="tile-role">${escapeHtml(agent.role)}</div>
-      <div class="tile-foot">
-        <button data-action="mute" data-id="${agent.id}">${muted.has(agent.id) ? "🔇 Tắt tiếng" : "🔊 Đang nói"}</button>
-        <button data-action="camera" data-id="${agent.id}">${camOff ? "📷 Bật cam" : "📷 Tắt cam"}</button>
-        <button data-action="kick" data-id="${agent.id}" class="danger">Mời ra</button>
-      </div>`;
+      <div class="tile-role">${escapeHtml(agent.role)}</div>`;
     stage.appendChild(tile);
   }
 }
@@ -320,6 +517,27 @@ function renderMessages() {
   }
   if (nearBottom) box.scrollTop = box.scrollHeight;
   speakNewMessages();
+}
+
+function renderParticipants() {
+  const box = $("#participants");
+  if (!box) return;
+  box.innerHTML = "";
+  for (const agent of state.agents) {
+    const el = document.createElement("div");
+    el.className = "participant";
+    el.innerHTML = `
+      <div class="avatar" style="background:${colorFor(agent)}">${escapeHtml(initials(agent.name))}</div>
+      <div>
+        <div class="p-name">${escapeHtml(agent.name)}</div>
+        <div class="p-status">${agent.status === "thinking" ? "đang nghĩ..." : "trong phòng"}</div>
+      </div>
+      <div class="p-actions">
+        <button data-action="mute" data-id="${agent.id}">${muted.has(agent.id) ? "🔇" : "🔊"}</button>
+        <button data-action="kick" data-id="${agent.id}" class="danger">Mời ra</button>
+      </div>`;
+    box.appendChild(el);
+  }
 }
 
 function renderWorking() {
@@ -388,7 +606,7 @@ function refreshVoices() {
 
 function toggleMic() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) { toast("Trình duyệt này không hỗ trợ mic (Web Speech API)."); return; }
+  if (!SR) { toast("Trình duyệt/cửa sổ này không hỗ trợ mic (Web Speech API). Mở bằng Edge/Chrome để dùng mic."); return; }
   if (micOn) {
     micOn = false;
     if (recognition) recognition.stop();
@@ -448,14 +666,28 @@ function connect() {
       console.error("Bad event", error);
     }
   };
-  events.onerror = () => {
-    $("#conn-dot").classList.remove("on");
-    $("#conn-text").textContent = "mất kết nối, đang thử lại...";
-  };
+}
+
+function openPanel(tab) {
+  const panel = $("#side-panel");
+  panel.classList.add("open");
+  if (tab) switchTab(tab);
+}
+
+function switchTab(tab) {
+  $$(".panel-tab").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+  $$(".panel-pane").forEach(p => p.classList.toggle("active", p.id === "pane-" + tab));
+  if (tab === "notes") $("#notes-text").value = state.notes || "";
+}
+
+function syncSettingsMode() {
+  const isOpencode = $("#settings-mode").value === "opencode";
+  $("#opencode-fields").style.display = isOpencode ? "" : "none";
+  $("#api-fields").style.display = isOpencode ? "none" : "";
 }
 
 const PRESETS = {
-  nvidia: { url: "https://integrate.api.nvidia.com/v1", model: "", hint: "NVIDIA NIM: dán key nvapi-... và nhập đúng tên model trong catalog NVIDIA (ví dụ meta/llama-3.1-8b-instruct)." },
+  nvidia: { url: "https://integrate.api.nvidia.com/v1", model: "", hint: "NVIDIA NIM: dán key nvapi-... và nhập đúng tên model trong catalog NVIDIA." },
   openai: { url: "https://api.openai.com/v1", model: "gpt-4o-mini" },
   openrouter: { url: "https://openrouter.ai/api/v1", model: "" },
   ollama: { url: "http://localhost:11434/v1", model: "qwen2.5:0.5b" },
@@ -469,14 +701,8 @@ function applyPreset() {
   if (preset.hint) $("#settings-key-hint").textContent = preset.hint;
 }
 
-function syncSettingsMode() {
-  const isOpencode = $("#settings-mode").value === "opencode";
-  $("#opencode-fields").style.display = isOpencode ? "" : "none";
-  $("#api-fields").style.display = isOpencode ? "none" : "";
-}
-
 function openSettings() {
-  $("#settings-mode").value = state.settings.mode || "opencode";
+  $("#settings-mode").value = state.settings.mode || "api";
   $("#settings-oc-path").value = state.settings.opencodePath || "";
   $("#settings-oc-model").value = state.settings.opencodeModel || "";
   $("#settings-oc-agent").value = state.settings.opencodeAgent || "";
@@ -508,16 +734,6 @@ async function saveSettings() {
   }
 }
 
-function openNotes() {
-  $("#notes-text").value = state.notes || "";
-  $("#notes-dialog").showModal();
-}
-
-async function saveNotes() {
-  await api("/api/notes", { method: "POST", body: JSON.stringify({ text: $("#notes-text").value }) });
-  toast("Đã lưu ghi chú.");
-}
-
 function wireEvents() {
   $("#send-btn").addEventListener("click", () => {
     const input = $("#chat-input");
@@ -534,12 +750,36 @@ function wireEvents() {
       sendMessage(text);
     }
   });
+
   $("#mic-btn").addEventListener("click", toggleMic);
   $("#speaker-btn").addEventListener("click", () => {
     speakerOn = !speakerOn;
     $("#speaker-btn").classList.toggle("active", speakerOn);
     if (!speakerOn && "speechSynthesis" in window) speechSynthesis.cancel();
   });
+  $("#camera-btn").addEventListener("click", () => {
+    const allOff = state.agents.every(a => camerasOff.has(a.id));
+    for (const agent of state.agents) {
+      if (allOff) camerasOff.delete(agent.id);
+      else camerasOff.add(agent.id);
+    }
+    renderAgents();
+  });
+  $("#hand-btn").addEventListener("click", () => {
+    handRaised = !handRaised;
+    $("#hand-btn").classList.toggle("active", handRaised);
+    toast(handRaised ? "Đã giơ tay." : "Đã hạ tay.");
+  });
+  $("#chat-btn").addEventListener("click", () => openPanel("chat"));
+  $("#people-btn").addEventListener("click", () => openPanel("people"));
+  $("#leave-btn").addEventListener("click", async () => {
+    if (!confirm("Rời phòng và xóa toàn bộ hội thoại, ghi chú?")) return;
+    await api("/api/reset", { method: "POST" });
+    $("#side-panel").classList.remove("open");
+  });
+
+  $$(".panel-tab").forEach(tab => tab.addEventListener("click", () => switchTab(tab.dataset.tab)));
+
   $("#round-btn").addEventListener("click", () => api("/api/round", { method: "POST" }).catch(e => toast(e.message)));
   $("#add-agent-btn").addEventListener("click", () => {
     $("#agent-name").value = "";
@@ -556,31 +796,40 @@ function wireEvents() {
       $("#agent-dialog").close();
     } catch (error) { toast(error.message); }
   });
-  $("#notes-btn").addEventListener("click", openNotes);
-  $("#notes-close").addEventListener("click", () => $("#notes-dialog").close());
-  $("#notes-save").addEventListener("click", async () => { await saveNotes(); $("#notes-dialog").close(); });
   $("#settings-btn").addEventListener("click", openSettings);
   $("#settings-mode").addEventListener("change", syncSettingsMode);
   $("#settings-preset").addEventListener("change", applyPreset);
   $("#settings-save").addEventListener("click", async (event) => { event.preventDefault(); await saveSettings(); $("#settings-dialog").close(); });
-  $("#reset-btn").addEventListener("click", async () => {
-    if (!confirm("Xóa toàn bộ hội thoại và ghi chú của phòng?")) return;
-    await api("/api/reset", { method: "POST" });
+
+  $("#notes-save").addEventListener("click", async () => {
+    await api("/api/notes", { method: "POST", body: JSON.stringify({ text: $("#notes-text").value }) });
+    toast("Đã lưu ghi chú.");
   });
-  $("#stage").addEventListener("click", async (event) => {
-    const button = event.target.closest("button[data-action]");
-    if (!button) return;
-    const id = button.dataset.id;
-    if (button.dataset.action === "mute") {
-      muted.has(id) ? muted.delete(id) : muted.add(id);
-      renderAgents();
-    } else if (button.dataset.action === "camera") {
-      camerasOff.has(id) ? camerasOff.delete(id) : camerasOff.add(id);
-      renderAgents();
-    } else if (button.dataset.action === "kick") {
-      await api("/api/agents/" + id, { method: "DELETE" });
-    }
-  });
+  $("#notes-reload").addEventListener("click", () => { $("#notes-text").value = state.notes || ""; });
+
+  const askMenu = $("#ask-ai-menu");
+  $("#ask-ai-btn").addEventListener("click", () => askMenu.classList.toggle("open"));
+  $("#ai-summary").addEventListener("click", () => { askMenu.classList.remove("open"); sendMessage("Tóm tắt cuộc họp đến giờ và các quyết định đã chốt."); openPanel("chat"); });
+  $("#ai-actions").addEventListener("click", () => { askMenu.classList.remove("open"); sendMessage("Rút ra danh sách việc cần làm kèm người phụ trách từ cuộc họp đến giờ."); openPanel("chat"); });
+  $("#ai-ask").addEventListener("click", () => { askMenu.classList.remove("open"); openPanel("chat"); $("#chat-input").focus(); });
+
+  $("#stage").addEventListener("click", onAgentAction);
+  $("#participants").addEventListener("click", onAgentAction);
+}
+
+async function onAgentAction(event) {
+  const button = event.target.closest("button[data-action]");
+  if (!button) return;
+  const id = button.dataset.id;
+  if (button.dataset.action === "mute") {
+    muted.has(id) ? muted.delete(id) : muted.add(id);
+    renderAgents(); renderParticipants();
+  } else if (button.dataset.action === "camera") {
+    camerasOff.has(id) ? camerasOff.delete(id) : camerasOff.add(id);
+    renderAgents();
+  } else if (button.dataset.action === "kick") {
+    await api("/api/agents/" + id, { method: "DELETE" });
+  }
 }
 
 wireEvents();
