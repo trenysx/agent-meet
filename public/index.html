@@ -210,6 +210,7 @@
       <div class="field"><label>Model</label><input type="text" id="settings-model" placeholder="qwen2.5:0.5b"></div>
       <div class="field"><label>API key (NVIDIA, OpenAI, OpenRouter... - để trống nếu không cần)</label><input type="password" id="settings-key" placeholder="nvapi-... / sk-..."><div class="hint" id="settings-key-hint"></div></div>
     </div>
+    <div class="field"><label>Giọng đọc (TTS)</label><select id="tts-voice"></select><div class="hint" id="tts-hint"></div></div>
     <div class="dialog-actions"><button value="cancel">Hủy</button><button class="primary" id="settings-save" value="save">Lưu</button></div>
   </form>
 </dialog>
@@ -332,16 +333,57 @@ function renderWorking() {
 }
 
 // ---------- speech ----------
+function cleanForSpeech(text) {
+  return String(text || "")
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/`([^`]*)`/g, "$1")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/[*_#>~|]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 600);
+}
+
+function pickVoice() {
+  if (!("speechSynthesis" in window)) return null;
+  const voices = speechSynthesis.getVoices();
+  const saved = localStorage.getItem("tts-voice");
+  if (saved) {
+    const match = voices.find(v => v.name === saved);
+    if (match) return match;
+  }
+  return voices.find(v => /^vi/i.test(v.lang)) || null;
+}
+
 function speakNewMessages() {
   if (!speakerOn || !("speechSynthesis" in window)) return;
+  const voice = pickVoice();
   for (const message of state.messages.slice(-6)) {
     if (message.kind !== "agent" || muted.has(message.authorId) || spoken.has(message.id)) continue;
     spoken.add(message.id);
-    const utterance = new SpeechSynthesisUtterance(message.text);
-    utterance.lang = "vi-VN";
+    const text = cleanForSpeech(message.text);
+    if (!text) continue;
+    const utterance = new SpeechSynthesisUtterance(text);
+    if (voice) utterance.voice = voice;
+    utterance.lang = voice ? voice.lang : "vi-VN";
     utterance.rate = 1.05;
     speechSynthesis.speak(utterance);
   }
+}
+
+function refreshVoices() {
+  if (!("speechSynthesis" in window)) return;
+  const select = $("#tts-voice");
+  if (!select) return;
+  const voices = speechSynthesis.getVoices();
+  if (!voices.length) return;
+  const saved = localStorage.getItem("tts-voice") || "";
+  select.innerHTML = `<option value="">Tự động (ưu tiên tiếng Việt)</option>` +
+    voices.map(v => `<option value="${escapeHtml(v.name)}" ${v.name === saved ? "selected" : ""}>${escapeHtml(v.name)} (${escapeHtml(v.lang)})</option>`).join("");
+  const hasVi = voices.some(v => /^vi/i.test(v.lang));
+  $("#tts-hint").textContent = hasVi
+    ? "Có giọng tiếng Việt trên máy."
+    : "Máy chưa có giọng tiếng Việt (chỉ English) nên giọng đọc sẽ sai. Cài thêm: Settings > Time & language > Language & region > Vietnamese > Speech.";
 }
 
 function toggleMic() {
@@ -443,10 +485,12 @@ function openSettings() {
   $("#settings-key").value = "";
   $("#settings-key-hint").textContent = state.settings.hasKey ? "Đã có key lưu sẵn. Nhập key mới để thay, hoặc để trống." : "Chưa có key.";
   syncSettingsMode();
+  refreshVoices();
   $("#settings-dialog").showModal();
 }
 
 async function saveSettings() {
+  localStorage.setItem("tts-voice", $("#tts-voice").value);
   const payload = {
     mode: $("#settings-mode").value,
     opencodePath: $("#settings-oc-path").value,
@@ -540,6 +584,7 @@ function wireEvents() {
 }
 
 wireEvents();
+if ("speechSynthesis" in window) speechSynthesis.addEventListener("voiceschanged", refreshVoices);
 connect();
 </script>
 </body>
