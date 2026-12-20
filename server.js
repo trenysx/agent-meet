@@ -113,8 +113,19 @@ function broadcast() {
   }
 }
 
-function addAgent(name, role, color) {
-  const agent = { id: randomUUID(), name, role, color, status: "idle", lastReply: "" };
+const AVATARS = ["/avatars/nova.svg", "/avatars/byte.svg"];
+let avatarCursor = 0;
+
+function addAgent(name, role, color, avatar) {
+  const agent = {
+    id: randomUUID(),
+    name,
+    role,
+    color,
+    avatar: avatar || AVATARS[avatarCursor++ % AVATARS.length],
+    status: "idle",
+    lastReply: "",
+  };
   state.agents.push(agent);
   broadcast();
   return agent;

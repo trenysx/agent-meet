@@ -61,10 +61,20 @@
   .tile-status { margin-left: auto; font-size: 11px; color: var(--faint); text-transform: uppercase; letter-spacing: 1px; }
   .tile-status.thinking { color: #ffd166; }
   .tile-screen {
-    flex: 1; padding: 12px; font-size: 13px; line-height: 1.45; color: #d7d7d7;
-    overflow-y: auto; white-space: pre-wrap; word-break: break-word;
+    position: relative; height: 150px; overflow: hidden;
+    display: grid; place-items: center; background: #101010;
   }
-  .tile-screen.hidden-screen { display: grid; place-items: center; color: var(--faint); font-size: 12px; }
+  .tile-screen .cam {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover; display: block;
+  }
+  .tile-screen.hidden-screen .cam { display: none; }
+  .tile-screen.hidden-screen .tile-big-avatar { opacity: .45; }
+  .tile.thinking { border-color: #ffd166; box-shadow: 0 0 0 1px rgba(255, 209, 102, .35); }
+  .tile-reply {
+    padding: 9px 12px; font-size: 12px; line-height: 1.45; color: #d7d7d7;
+    max-height: 80px; overflow-y: auto; white-space: pre-wrap; word-break: break-word;
+  }
   .tile-big-avatar {
     width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center;
     font-size: 26px; font-weight: 700; color: #000;
@@ -268,7 +278,7 @@ function renderAgents() {
   stage.innerHTML = "";
   for (const agent of state.agents) {
     const tile = document.createElement("div");
-    tile.className = "tile";
+    tile.className = "tile" + (agent.status === "thinking" ? " thinking" : "");
     const camOff = camerasOff.has(agent.id);
     const status = agent.status === "thinking" ? "đang nghĩ" : "sẵn sàng";
     tile.innerHTML = `
@@ -278,10 +288,10 @@ function renderAgents() {
         <div class="tile-status ${agent.status === "thinking" ? "thinking" : ""}">${status}</div>
       </div>
       <div class="tile-screen ${camOff ? "hidden-screen" : ""}">
-        ${camOff
-          ? `<div class="tile-big-avatar" style="background:${colorFor(agent)}">${escapeHtml(initials(agent.name))}</div>`
-          : escapeHtml(agent.lastReply || "(chưa nói gì)")}
+        <div class="tile-big-avatar" style="background:${colorFor(agent)}">${escapeHtml(initials(agent.name))}</div>
+        ${agent.avatar ? `<img class="cam" src="${escapeHtml(agent.avatar)}" alt="${escapeHtml(agent.name)}" onerror="this.remove()">` : ""}
       </div>
+      <div class="tile-reply">${escapeHtml(agent.lastReply || "(chưa nói gì)")}</div>
       <div class="tile-role">${escapeHtml(agent.role)}</div>
       <div class="tile-foot">
         <button data-action="mute" data-id="${agent.id}">${muted.has(agent.id) ? "🔇 Tắt tiếng" : "🔊 Đang nói"}</button>

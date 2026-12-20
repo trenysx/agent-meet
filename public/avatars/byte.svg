@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <defs>
+    <radialGradient id="bg2" cx="50%" cy="32%" r="75%">
+      <stop offset="0" stop-color="#323232"/>
+      <stop offset="1" stop-color="#121212"/>
+    </radialGradient>
+    <linearGradient id="skin2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#dcc2ab"/>
+      <stop offset="1" stop-color="#b49076"/>
+    </linearGradient>
+    <linearGradient id="hair2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#242424"/>
+      <stop offset="1" stop-color="#0d0d0d"/>
+    </linearGradient>
+    <linearGradient id="hood" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#303030"/>
+      <stop offset="1" stop-color="#181818"/>
+    </linearGradient>
+  </defs>
+  <style>
+    .char2 { animation: breathe2 6.4s ease-in-out infinite; transform-origin: 100px 190px; }
+    .eyes2 { animation: blink2 4.8s infinite; transform-origin: 100px 90px; }
+    @keyframes breathe2 { 50% { transform: translateY(-2px) scale(1.01); } }
+    @keyframes blink2 { 0%, 95%, 100% { transform: scaleY(1); } 97% { transform: scaleY(0.1); } }
+  </style>
+  <rect width="200" height="200" fill="url(#bg2)"/>
+  <ellipse cx="100" cy="70" rx="80" ry="60" fill="#ffffff" opacity="0.05"/>
+  <g class="char2">
+    <path d="M36 200 Q42 142 100 138 Q158 142 164 200 Z" fill="url(#hood)"/>
+    <path d="M68 150 Q100 132 132 150 Q124 168 100 170 Q76 168 68 150 Z" fill="#222222"/>
+    <rect x="88" y="118" width="24" height="28" rx="10" fill="#b08d74"/>
+    <ellipse cx="100" cy="90" rx="35" ry="39" fill="url(#skin2)"/>
+    <path d="M63 84 Q62 38 100 38 Q138 38 137 84 Q130 58 112 52 Q100 62 82 56 Q68 62 63 84 Z" fill="url(#hair2)"/>
+    <g class="eyes2">
+      <ellipse cx="86" cy="88" rx="5" ry="4" fill="#ffffff"/>
+      <ellipse cx="114" cy="88" rx="5" ry="4" fill="#ffffff"/>
+      <circle cx="86.5" cy="88.5" r="2.4" fill="#111111"/>
+      <circle cx="114.5" cy="88.5" r="2.4" fill="#111111"/>
+    </g>
+    <g fill="none" stroke="#2a2a2a" stroke-width="2">
+      <circle cx="86" cy="88" r="10.5"/>
+      <circle cx="114" cy="88" r="10.5"/>
+      <path d="M96.5 88 Q100 85 103.5 88"/>
+      <path d="M75.5 86 Q72 84 69 86"/>
+      <path d="M124.5 86 Q128 84 131 86"/>
+    </g>
+    <path d="M80 76 Q86 73 92 76" stroke="#1b1b1b" stroke-width="2" fill="none" stroke-linecap="round"/>
+    <path d="M108 76 Q114 73 120 76" stroke="#1b1b1b" stroke-width="2" fill="none" stroke-linecap="round"/>
+    <path d="M100 92 Q98 98 101 100" stroke="#8f6d56" stroke-width="2" fill="none" stroke-linecap="round"/>
+    <path d="M91 109 Q100 115 109 109" stroke="#7d5145" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+  </g>
+</svg>
