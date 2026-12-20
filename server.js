@@ -13,9 +13,10 @@ const CONFIG_PATH = path.join(__dirname, "agent-meet.config.json");
 const WORKSPACE_DIR = path.join(__dirname, "workspace");
 fs.mkdirSync(WORKSPACE_DIR, { recursive: true });
 
-// Mặc định dùng opencode (model của opencode, không cần model local).
+// API mode là đường nhanh và ổn định; opencode mode để thử nghiệm
+// (spawn `opencode run` từ server Node có thể treo, xem README).
 const DEFAULT_SETTINGS = {
-  mode: "opencode",
+  mode: "api",
   baseUrl: "http://localhost:11434/v1",
   model: "qwen2.5:0.5b",
   apiKey: "",

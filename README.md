@@ -16,9 +16,12 @@ Không cần cài dependency. Cần Node 18+ (đã test với Node 26).
 
 Bấm **⚙ Cài đặt** trong app:
 
-- **API base URL**: endpoint OpenAI-compatible, ví dụ `http://localhost:11434/v1` (Ollama), `https://api.openai.com/v1`, `https://openrouter.ai/api/v1`
-- **Model**: tên model, ví dụ `qwen2.5:0.5b`, `gpt-4o-mini`
-- **API key**: nếu endpoint yêu cầu
+- **Preset nhanh**: NVIDIA NIM, OpenAI, OpenRouter, Ollama local - tự điền base URL
+- **API base URL**: endpoint OpenAI-compatible, ví dụ `https://integrate.api.nvidia.com/v1` (NVIDIA), `http://localhost:11434/v1` (Ollama), `https://api.openai.com/v1`
+- **Model**: tên model, ví dụ `meta/llama-3.1-8b-instruct` (NVIDIA), `qwen2.5:0.5b`, `gpt-4o-mini`
+- **API key**: dán key NVIDIA (`nvapi-...`), OpenAI (`sk-...`)...
+
+Engine **opencode** (spawn `opencode run` mỗi lượt) vẫn chọn được nhưng đang **thử nghiệm**: chạy từ server Node có thể treo tới timeout, nên mặc định dùng API mode.
 
 Cấu hình lưu ở `agent-meet.config.json` (không commit - xem `.gitignore`).
 
