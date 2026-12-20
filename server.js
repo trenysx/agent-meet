@@ -47,18 +47,20 @@ function loadSession() {
   try {
     const data = JSON.parse(fs.readFileSync(SESSION_PATH, "utf8"));
     return {
+      agents: Array.isArray(data.agents) ? data.agents : [],
       messages: Array.isArray(data.messages) ? data.messages : [],
       notes: typeof data.notes === "string" ? data.notes : "",
     };
   } catch {
-    return { messages: [], notes: "" };
+    return { agents: [], messages: [], notes: "" };
   }
 }
 
 const savedSession = loadSession();
 const state = {
   settings: loadSettings(),
-  agents: [],
+  // Agent được khôi phục từ session; status là trạng thái tạm nên reset về idle.
+  agents: savedSession.agents.map((agent) => ({ ...agent, status: "idle" })),
   messages: savedSession.messages,
   notes: savedSession.notes,
   meetingMode: "roundtable", // roundtable | focus | debate | brainstorm
@@ -67,7 +69,12 @@ const state = {
 
 function saveSession() {
   try {
-    fs.writeFileSync(SESSION_PATH, JSON.stringify({ messages: state.messages, notes: state.notes }), "utf8");
+    const agents = state.agents.map(({ status, ...agent }) => agent);
+    fs.writeFileSync(
+      SESSION_PATH,
+      JSON.stringify({ agents, messages: state.messages, notes: state.notes }),
+      "utf8",
+    );
   } catch (error) {
     console.error("Không lưu được session:", error.message);
   }
@@ -192,13 +199,16 @@ function addAgent(name, role, color, avatar) {
     lastReply: "",
   };
   state.agents.push(agent);
+  saveSession();
   broadcast();
   return agent;
 }
 
-// Hai agent mẫu để mở phòng là thấy ngay.
-addAgent("Nova", "Planner: chia việc, đặt câu hỏi, tóm tắt quyết định.", "#e8e8e8");
-addAgent("Byte", "Coder: phản biện kỹ thuật, viết code, chỉ ra rủi ro.", "#9a9a9a");
+// Hai agent mẫu khi workspace còn trống; agent đã thêm trước đó được khôi phục từ session.
+if (!state.agents.length) {
+  addAgent("Nova", "Planner: chia việc, đặt câu hỏi, tóm tắt quyết định.", "#e8e8e8");
+  addAgent("Byte", "Coder: phản biện kỹ thuật, viết code, chỉ ra rủi ro.", "#9a9a9a");
+}
 
 function addMessage(message) {
   const entry = { id: randomUUID(), ts: Date.now(), thread: "room", ...message };
@@ -466,6 +476,7 @@ const server = http.createServer(async (req, res) => {
     if (pathname.startsWith("/api/agents/") && req.method === "DELETE") {
       const id = pathname.slice("/api/agents/".length);
       state.agents = state.agents.filter((agent) => agent.id !== id);
+      saveSession();
       broadcast();
       sendJson(res, 200, { ok: true });
       return;
