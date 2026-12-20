@@ -44,11 +44,26 @@ Cấu hình lưu ở `agent-meet.config.json` (không commit - xem `.gitignore`)
 - Server chỉ nghe ở `127.0.0.1` (máy local), không mở ra mạng ngoài.
 - Agent chưa chạy được lệnh trên máy - bản này là chat/họp, không phải executor.
 
+## App desktop
+
+Cửa sổ desktop (Tauri v2) tự bật server Node khi mở và tắt server khi đóng:
+
+```powershell
+cd desktop\src-tauri
+cargo build --release
+.\target\release\agent-meet-desktop.exe
+```
+
+Mặc định tìm server ở `C:\Users\admin\Documents\Default Project\agent-meet`
+(đổi bằng biến môi trường `AGENT_MEET_HOME`). Cần Node trong PATH.
+
 ## Cấu trúc
 
 ```
 agent-meet/
 ├── server.js        # HTTP + SSE + gọi API AI, không dependency
-└── public/
-    └── index.html   # toàn bộ UI (CSS + JS inline)
+├── public/
+│   └── index.html   # toàn bộ UI (CSS + JS inline)
+└── desktop/
+    └── src-tauri/   # vỏ desktop Tauri v2 (tự bật/tắt server)
 ```

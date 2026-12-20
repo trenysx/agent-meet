@@ -172,7 +172,7 @@ async function callAgent(agent) {
     body: JSON.stringify({
       model: settings.model,
       messages: [{ role: "system", content: system }, ...history],
-      max_tokens: 400,
+      max_tokens: 1200,
       temperature: 0.7,
     }),
     signal: AbortSignal.timeout(90000),
@@ -185,7 +185,7 @@ async function callAgent(agent) {
   const data = await response.json();
   const text = data?.choices?.[0]?.message?.content?.trim();
   if (!text) {
-    throw new Error("API trả về rỗng");
+    throw new Error("API trả về rỗng (model reasoning hết token? thử tăng max_tokens hoặc model khác)");
   }
   return text;
 }
