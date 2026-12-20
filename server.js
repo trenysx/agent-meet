@@ -270,7 +270,13 @@ const MIME = {
 };
 
 function serveStatic(res, pathname) {
-  const relative = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
+  let decoded;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    decoded = pathname;
+  }
+  const relative = decoded === "/" ? "index.html" : decoded.replace(/^\/+/, "");
   const filePath = path.join(PUBLIC_DIR, path.normalize(relative));
   if (!filePath.startsWith(PUBLIC_DIR)) {
     res.writeHead(403);

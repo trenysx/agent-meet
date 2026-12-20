@@ -4,3 +4,6 @@ node_modules/
 workspace/
 desktop/src-tauri/target/
 desktop/src-tauri/gen/
+
+# Model Live2D không được phép phát hành lại (license của tác giả) - chỉ giữ trên máy
+public/live2d/
