@@ -26,7 +26,7 @@
   button.primary:hover { background: #dcdcdc; }
   button.danger { color: var(--danger); }
   button.active { outline: 2px solid #ffffff; }
-  input[type="text"], input[type="password"], textarea {
+  input[type="text"], input[type="password"], textarea, select {
     background: #101010; border: 1px solid var(--line); border-radius: 8px;
     padding: 9px 11px; width: 100%; outline: none;
   }
@@ -175,9 +175,31 @@
 <dialog id="settings-dialog">
   <form method="dialog" class="dialog-body" id="settings-form">
     <div class="dialog-title">CÀI ĐẶT AI</div>
-    <div class="field"><label>API base URL (OpenAI-compatible)</label><input type="text" id="settings-url" placeholder="http://localhost:11434/v1"></div>
-    <div class="field"><label>Model</label><input type="text" id="settings-model" placeholder="qwen2.5:0.5b"></div>
-    <div class="field"><label>API key (để trống nếu không cần)</label><input type="password" id="settings-key" placeholder="sk-..."><div class="hint" id="settings-key-hint"></div></div>
+    <div class="field"><label>Engine</label>
+      <select id="settings-mode">
+        <option value="opencode">opencode (dùng model của opencode, không cần model local)</option>
+        <option value="api">API OpenAI-compatible (Ollama, OpenAI, OpenRouter...)</option>
+      </select>
+    </div>
+    <div id="opencode-fields">
+      <div class="field"><label>opencode.exe</label><input type="text" id="settings-oc-path"></div>
+      <div class="field"><label>Model (provider/model)</label><input type="text" id="settings-oc-model" placeholder="opencode/subq-savant-1.4-free"></div>
+      <div class="field"><label>Agent</label><input type="text" id="settings-oc-agent" placeholder="meet-room"></div>
+    </div>
+    <div id="api-fields">
+      <div class="field"><label>Preset nhanh</label>
+        <select id="settings-preset">
+          <option value="">-- chọn nhà cung cấp --</option>
+          <option value="nvidia">NVIDIA NIM (integrate.api.nvidia.com)</option>
+          <option value="openai">OpenAI</option>
+          <option value="openrouter">OpenRouter</option>
+          <option value="ollama">Ollama local</option>
+        </select>
+      </div>
+      <div class="field"><label>API base URL</label><input type="text" id="settings-url" placeholder="http://localhost:11434/v1"></div>
+      <div class="field"><label>Model</label><input type="text" id="settings-model" placeholder="qwen2.5:0.5b"></div>
+      <div class="field"><label>API key (NVIDIA, OpenAI, OpenRouter... - để trống nếu không cần)</label><input type="password" id="settings-key" placeholder="nvapi-... / sk-..."><div class="hint" id="settings-key-hint"></div></div>
+    </div>
     <div class="dialog-actions"><button value="cancel">Hủy</button><button class="primary" id="settings-save" value="save">Lưu</button></div>
   </form>
 </dialog>
@@ -380,16 +402,46 @@ function connect() {
   };
 }
 
+const PRESETS = {
+  nvidia: { url: "https://integrate.api.nvidia.com/v1", model: "", hint: "NVIDIA NIM: dán key nvapi-... và nhập đúng tên model trong catalog NVIDIA (ví dụ meta/llama-3.1-8b-instruct)." },
+  openai: { url: "https://api.openai.com/v1", model: "gpt-4o-mini" },
+  openrouter: { url: "https://openrouter.ai/api/v1", model: "" },
+  ollama: { url: "http://localhost:11434/v1", model: "qwen2.5:0.5b" },
+};
+
+function applyPreset() {
+  const preset = PRESETS[$("#settings-preset").value];
+  if (!preset) return;
+  $("#settings-url").value = preset.url;
+  if (preset.model) $("#settings-model").value = preset.model;
+  if (preset.hint) $("#settings-key-hint").textContent = preset.hint;
+}
+
+function syncSettingsMode() {
+  const isOpencode = $("#settings-mode").value === "opencode";
+  $("#opencode-fields").style.display = isOpencode ? "" : "none";
+  $("#api-fields").style.display = isOpencode ? "none" : "";
+}
+
 function openSettings() {
+  $("#settings-mode").value = state.settings.mode || "opencode";
+  $("#settings-oc-path").value = state.settings.opencodePath || "";
+  $("#settings-oc-model").value = state.settings.opencodeModel || "";
+  $("#settings-oc-agent").value = state.settings.opencodeAgent || "";
   $("#settings-url").value = state.settings.baseUrl || "";
   $("#settings-model").value = state.settings.model || "";
   $("#settings-key").value = "";
   $("#settings-key-hint").textContent = state.settings.hasKey ? "Đã có key lưu sẵn. Nhập key mới để thay, hoặc để trống." : "Chưa có key.";
+  syncSettingsMode();
   $("#settings-dialog").showModal();
 }
 
 async function saveSettings() {
   const payload = {
+    mode: $("#settings-mode").value,
+    opencodePath: $("#settings-oc-path").value,
+    opencodeModel: $("#settings-oc-model").value,
+    opencodeAgent: $("#settings-oc-agent").value,
     baseUrl: $("#settings-url").value,
     model: $("#settings-model").value,
     apiKey: $("#settings-key").value,
@@ -454,6 +506,8 @@ function wireEvents() {
   $("#notes-close").addEventListener("click", () => $("#notes-dialog").close());
   $("#notes-save").addEventListener("click", async () => { await saveNotes(); $("#notes-dialog").close(); });
   $("#settings-btn").addEventListener("click", openSettings);
+  $("#settings-mode").addEventListener("change", syncSettingsMode);
+  $("#settings-preset").addEventListener("change", applyPreset);
   $("#settings-save").addEventListener("click", async (event) => { event.preventDefault(); await saveSettings(); $("#settings-dialog").close(); });
   $("#reset-btn").addEventListener("click", async () => {
     if (!confirm("Xóa toàn bộ hội thoại và ghi chú của phòng?")) return;

@@ -4,16 +4,24 @@
 const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
+const { execFile } = require("node:child_process");
 const { randomUUID } = require("node:crypto");
 
 const PORT = Number(process.env.PORT || 4321);
 const PUBLIC_DIR = path.join(__dirname, "public");
 const CONFIG_PATH = path.join(__dirname, "agent-meet.config.json");
+const WORKSPACE_DIR = path.join(__dirname, "workspace");
+fs.mkdirSync(WORKSPACE_DIR, { recursive: true });
 
+// Mặc định dùng opencode (model của opencode, không cần model local).
 const DEFAULT_SETTINGS = {
+  mode: "opencode",
   baseUrl: "http://localhost:11434/v1",
   model: "qwen2.5:0.5b",
   apiKey: "",
+  opencodePath: "C:\\Users\\admin\\Documents\\node\\node_modules\\@opencode\\cli\\bin\\opencode.exe",
+  opencodeModel: "opencode/subq-savant-1.4-free",
+  opencodeAgent: "meet-room",
 };
 
 function loadSettings() {
@@ -42,15 +50,52 @@ const state = {
 const clients = new Set();
 let working = false;
 
+const ANSI = /\u001b\[[0-9;]*m/g;
+
+/** Chạy `opencode run` headless trong workspace riêng và lấy câu trả lời. */
+function runOpencode(prompt) {
+  return new Promise((resolve, reject) => {
+    execFile(
+      state.settings.opencodePath,
+      [
+        "run",
+        "--model", state.settings.opencodeModel,
+        "--agent", state.settings.opencodeAgent,
+        "--archived",
+        prompt,
+      ],
+      { cwd: WORKSPACE_DIR, timeout: 180000, maxBuffer: 4 * 1024 * 1024, windowsHide: true },
+      (error, stdout, stderr) => {
+        const clean = (text) => String(text || "").replace(ANSI, "").split(/\r?\n/)
+          .filter((line) => !/^\s*> /.test(line)).join("\n").trim();
+        const text = clean(stdout);
+        if (text) {
+          resolve(text);
+          return;
+        }
+        if (error) {
+          reject(new Error((clean(stderr) || error.message).slice(0, 300)));
+          return;
+        }
+        reject(new Error("opencode trả về rỗng"));
+      },
+    );
+  });
+}
+
 function publicState() {
   return {
     agents: state.agents,
     messages: state.messages.slice(-80),
     notes: state.notes,
     settings: {
+      mode: state.settings.mode,
       baseUrl: state.settings.baseUrl,
       model: state.settings.model,
       hasKey: Boolean(state.settings.apiKey),
+      opencodePath: state.settings.opencodePath,
+      opencodeModel: state.settings.opencodeModel,
+      opencodeAgent: state.settings.opencodeAgent,
     },
     working,
   };
@@ -103,6 +148,20 @@ async function callAgent(agent) {
     content: message.authorId === agent.id ? message.text : `${message.authorName}: ${message.text}`,
   }));
 
+  if (settings.mode === "opencode") {
+    const lines = history.map((message) =>
+      `${message.role === "assistant" ? agent.name : "Khác"}: ${message.content}`);
+    const prompt = [
+      system,
+      "",
+      "--- Hội thoại gần đây ---",
+      ...lines,
+      "---",
+      `Trả lời ngắn gọn với vai ${agent.name}:`,
+    ].join("\n");
+    return runOpencode(prompt);
+  }
+
   const response = await fetch(`${settings.baseUrl.replace(/\/$/, "")}/chat/completions`, {
     method: "POST",
     headers: {
@@ -137,7 +196,8 @@ async function runAgents() {
   working = true;
   broadcast();
   try {
-    for (const agent of [...state.agents]) {
+    // Chạy song song: mỗi agent độc lập, tổng thời gian = agent chậm nhất.
+    await Promise.all([...state.agents].map(async (agent) => {
       agent.status = "thinking";
       broadcast();
       try {
@@ -150,7 +210,7 @@ async function runAgents() {
         agent.status = "idle";
         broadcast();
       }
-    }
+    }));
   } finally {
     working = false;
     broadcast();
@@ -307,6 +367,14 @@ const server = http.createServer(async (req, res) => {
       }
       if (typeof body.model === "string" && body.model.trim()) {
         state.settings.model = body.model.trim();
+      }
+      if (body.mode === "api" || body.mode === "opencode") {
+        state.settings.mode = body.mode;
+      }
+      for (const field of ["opencodePath", "opencodeModel", "opencodeAgent"]) {
+        if (typeof body[field] === "string" && body[field].trim()) {
+          state.settings[field] = body[field].trim();
+        }
       }
       if (body.clearKey) {
         state.settings.apiKey = "";
