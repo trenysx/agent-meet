@@ -109,6 +109,44 @@ function runOpencode(prompt) {
   });
 }
 
+/** Chạy hermes-rs một lượt (có tool) với cấu hình model/API của app. */
+function runHermes(prompt) {
+  const bin = state.settings.hermesPath || path.join(__dirname, "hermes-rs", "target", "release", "hermes-rs.exe");
+  if (!fs.existsSync(bin)) {
+    return Promise.reject(new Error(`Chưa có hermes-rs tại ${bin} - chạy: cargo build --release trong hermes-rs/`));
+  }
+  return new Promise((resolve, reject) => {
+    execFile(
+      bin,
+      ["-q", prompt, "-y"],
+      {
+        cwd: WORKSPACE_DIR,
+        timeout: 240000,
+        maxBuffer: 4 * 1024 * 1024,
+        windowsHide: true,
+        env: {
+          ...process.env,
+          HERMES_RS_BASE_URL: state.settings.baseUrl,
+          HERMES_RS_MODEL: state.settings.model,
+          ...(state.settings.apiKey ? { HERMES_RS_API_KEY: state.settings.apiKey } : {}),
+        },
+      },
+      (error, stdout, stderr) => {
+        const text = String(stdout || "").trim();
+        if (text) {
+          resolve(text);
+          return;
+        }
+        if (error) {
+          reject(new Error((String(stderr || "").trim() || error.message).slice(0, 300)));
+          return;
+        }
+        reject(new Error("hermes-rs trả về rỗng"));
+      },
+    );
+  });
+}
+
 function publicState() {
   return {
     agents: state.agents,
@@ -201,7 +239,7 @@ async function callAgent(agent) {
       content: message.authorId === agent.id ? message.text : `${message.authorName}: ${message.text}`,
     }));
 
-  if (settings.mode === "opencode") {
+  if (settings.mode === "opencode" || settings.mode === "hermes") {
     const lines = history.map((message) =>
       `${message.role === "assistant" ? agent.name : "Khác"}: ${message.content}`);
     const prompt = [
@@ -212,7 +250,7 @@ async function callAgent(agent) {
       "---",
       `Trả lời ngắn gọn với vai ${agent.name}:`,
     ].join("\n");
-    return runOpencode(prompt);
+    return settings.mode === "hermes" ? runHermes(prompt) : runOpencode(prompt);
   }
 
   const response = await fetch(`${settings.baseUrl.replace(/\/$/, "")}/chat/completions`, {
@@ -450,10 +488,10 @@ const server = http.createServer(async (req, res) => {
       if (typeof body.model === "string" && body.model.trim()) {
         state.settings.model = body.model.trim();
       }
-      if (body.mode === "api" || body.mode === "opencode") {
+      if (body.mode === "api" || body.mode === "opencode" || body.mode === "hermes") {
         state.settings.mode = body.mode;
       }
-      for (const field of ["opencodePath", "opencodeModel", "opencodeAgent"]) {
+      for (const field of ["opencodePath", "opencodeModel", "opencodeAgent", "hermesPath"]) {
         if (typeof body[field] === "string" && body[field].trim()) {
           state.settings[field] = body[field].trim();
         }

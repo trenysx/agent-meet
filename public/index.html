@@ -398,6 +398,7 @@
       <select id="settings-mode">
         <option value="api">API OpenAI-compatible (NVIDIA, OpenAI, OpenRouter...)</option>
         <option value="opencode">opencode (thử nghiệm - có thể chậm/treo)</option>
+        <option value="hermes">Hermes (Rust) - agent có tool, session riêng</option>
       </select>
     </div>
     <div id="opencode-fields">
@@ -910,7 +911,8 @@ function switchTab(tab) {
 }
 
 function syncSettingsMode() {
-  const isOpencode = $("#settings-mode").value === "opencode";
+  const mode = $("#settings-mode").value;
+  const isOpencode = mode === "opencode";
   $("#opencode-fields").style.display = isOpencode ? "" : "none";
   $("#api-fields").style.display = isOpencode ? "none" : "";
 }
