@@ -120,6 +120,7 @@
     font-size: 11px; color: var(--faint); text-align: center; padding: 8px;
   }
   .live2d-slot canvas { width: 100% !important; height: 100% !important; display: block; }
+  .tile:has(.live2d-slot) .tile-big-avatar { display: none; }
   .avatar-credit {
     position: absolute; right: 8px; bottom: 8px; z-index: 2;
     font-size: 9px; color: var(--faint); background: rgba(0,0,0,0.45);
@@ -341,6 +342,7 @@
           <textarea id="notes-text" placeholder="Quyết định, việc cần làm, ngữ cảnh chung..."></textarea>
           <div class="notes-actions">
             <button id="notes-reload">Tải lại</button>
+            <button id="notes-export" title="Tải biên bản cuộc họp (.md)">Xuất .md</button>
             <button class="primary" id="notes-save">Lưu</button>
           </div>
         </div>
@@ -551,6 +553,10 @@ function mountLive2D(slot) {
     slot.textContent = "Thiếu Live2D runtime";
     return;
   }
+  // Bản build rời cần đăng ký Ticker thì model mới được update/draw mỗi frame.
+  if (!live2d && PIXI.live2d.Live2DModel.registerTicker) {
+    PIXI.live2d.Live2DModel.registerTicker(PIXI.Ticker);
+  }
   if (!live2d) {
     let app;
     try {
@@ -565,10 +571,15 @@ function mountLive2D(slot) {
         live2d.model = model;
         live2d.loading = false;
         app.stage.addChild(model);
-        const scale = Math.min(app.screen.width / model.width, app.screen.height / model.height) * 1.25;
-        model.scale.set(scale);
-        model.x = (app.screen.width - model.width * scale) / 2;
-        model.y = app.screen.height - model.height * scale + 24;
+        // Neo đáy-giữa để nhân vật đứng trong khung, vừa cả chiều cao lẫn chiều rộng.
+        const fit = () => {
+          const scale = Math.min(app.screen.width / model.width, app.screen.height / model.height);
+          model.scale.set(scale);
+          model.anchor.set(0.5, 1);
+          model.x = app.screen.width / 2;
+          model.y = app.screen.height;
+        };
+        fit();
         try { model.motion("Idle"); } catch (error) { /* model không có motion Idle */ }
 
         // Model không kèm motion/animation, nên tự diễn hoạt bằng parameter:
@@ -995,6 +1006,19 @@ function wireEvents() {
     toast("Đã lưu ghi chú.");
   });
   $("#notes-reload").addEventListener("click", () => { $("#notes-text").value = state.notes || ""; });
+  $("#notes-export").addEventListener("click", () => {
+    const lines = ["# Biên bản Agent Meet", "", "## Ghi chú", state.notes || "(trống)", "", "## Hội thoại"];
+    for (const m of state.messages) {
+      const time = new Date(m.ts).toLocaleTimeString("vi-VN");
+      lines.push("- **" + m.authorName + "** (" + time + "): " + m.text);
+    }
+    const blob = new Blob([lines.join("\n")], { type: "text/markdown;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "agent-meet-" + new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-") + ".md";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  });
 
   const askMenu = $("#ask-ai-menu");
   async function syncMode() {
