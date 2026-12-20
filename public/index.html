@@ -326,6 +326,7 @@
       </div>
 
       <div class="panel-pane active" id="pane-chat">
+        <div style="padding:8px 10px 0;"><select id="thread-select" title="Chọn nơi nhắn: cả phòng hoặc riêng một agent"></select></div>
         <div class="messages" id="messages"></div>
         <div class="chat-input">
           <input id="chat-input" type="text" placeholder="Nói gì đó với cả phòng...">
@@ -433,7 +434,7 @@
 
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => Array.from(document.querySelectorAll(selector));
-const state = { agents: [], messages: [], notes: "", settings: {}, working: false, meetingMode: "roundtable", focusAgentId: "" };
+const state = { agents: [], messages: [], notes: "", settings: {}, working: false, meetingMode: "roundtable", focusAgentId: "", thread: "room" };
 const muted = new Set();
 const camerasOff = new Set();
 const spoken = new Set();
@@ -491,8 +492,34 @@ function render() {
   renderParticipants();
   renderWorking();
   renderModes();
+  renderThreadSelect();
   const count = state.agents.length + 1;
   $("#people-count").textContent = count;
+}
+
+function renderThreadSelect() {
+  const sel = $("#thread-select");
+  if (!sel) return;
+  const options = '<option value="room">Cả phòng</option>' +
+    state.agents.map((a) => `<option value="${escapeHtml(a.id)}">${escapeHtml(a.name)}</option>`).join("");
+  if (sel.dataset.sig !== options) {
+    sel.innerHTML = options;
+    sel.dataset.sig = options;
+  }
+  const want = state.thread || "room";
+  if (sel.value !== want) sel.value = want;
+  updateChatPlaceholder();
+}
+
+function updateChatPlaceholder() {
+  const input = $("#chat-input");
+  if (!input) return;
+  if (micOn) {
+    input.placeholder = "🎤 Đang nghe...";
+    return;
+  }
+  const agent = state.agents.find((a) => a.id === state.thread);
+  input.placeholder = agent ? `Nhắn riêng cho ${agent.name}...` : "Nói gì đó với cả phòng...";
 }
 
 function renderModes() {
@@ -514,6 +541,7 @@ function renderAgents() {
   for (const agent of state.agents) {
     const tile = document.createElement("div");
     tile.className = "tile" + (agent.status === "thinking" ? " thinking" : "");
+    tile.dataset.agentId = agent.id;
     const camOff = camerasOff.has(agent.id);
     const isDefault = state.agents[0] && agent.id === state.agents[0].id;
     const status = agent.status === "thinking" ? "đang nghĩ" : "sẵn sàng";
@@ -626,6 +654,7 @@ function renderMessages() {
   const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
   box.innerHTML = "";
   for (const message of state.messages) {
+    if ((message.thread || "room") !== (state.thread || "room")) continue;
     const el = document.createElement("div");
     el.className = "msg " + (message.kind || "");
     el.innerHTML = `
@@ -786,7 +815,7 @@ async function toggleMic() {
     micOn = false;
     if (recognition) { try { recognition.stop(); } catch {} }
     $("#mic-btn").classList.remove("recording");
-    $("#chat-input").placeholder = "Nói gì đó với cả phòng...";
+    updateChatPlaceholder();
     return;
   }
   // Xin quyền mic trước: nhiều webview chỉ cấp quyền sau khi getUserMedia được gọi.
@@ -826,7 +855,7 @@ async function toggleMic() {
     if (["not-allowed", "service-not-allowed", "audio-capture"].includes(event.error)) {
       micOn = false;
       $("#mic-btn").classList.remove("recording");
-      $("#chat-input").placeholder = "Nói gì đó với cả phòng...";
+      updateChatPlaceholder();
     }
   };
   recognition.onend = () => {
@@ -843,14 +872,14 @@ async function toggleMic() {
     return;
   }
   $("#mic-btn").classList.add("recording");
-  $("#chat-input").placeholder = "🎤 Đang nghe...";
+  updateChatPlaceholder();
 }
 
 // ---------- actions ----------
 async function sendMessage(text) {
   if (!text.trim()) return;
   try {
-    await api("/api/message", { method: "POST", body: JSON.stringify({ text }) });
+    await api("/api/message", { method: "POST", body: JSON.stringify({ text, thread: state.thread || "room" }) });
   } catch (error) {
     toast("Gửi lỗi: " + error.message);
   }
@@ -980,6 +1009,12 @@ function wireEvents() {
 
   $$(".panel-tab").forEach(tab => tab.addEventListener("click", () => switchTab(tab.dataset.tab)));
 
+  $("#thread-select").addEventListener("change", (event) => {
+    state.thread = event.target.value;
+    renderMessages();
+    updateChatPlaceholder();
+  });
+
   $("#round-btn").addEventListener("click", () => api("/api/round", { method: "POST" }).catch(e => toast(e.message)));
   $("#add-agent-btn").addEventListener("click", () => {
     $("#agent-name").value = "";
@@ -1050,7 +1085,16 @@ function wireEvents() {
 
 async function onAgentAction(event) {
   const button = event.target.closest("button[data-action]");
-  if (!button) return;
+  if (!button) {
+    // Bấm vào ô agent = mở chat riêng với agent đó.
+    const tile = event.target.closest(".tile");
+    if (!tile || !tile.dataset.agentId) return;
+    state.thread = tile.dataset.agentId;
+    openPanel("chat");
+    renderThreadSelect();
+    renderMessages();
+    return;
+  }
   const id = button.dataset.id;
   if (button.dataset.action === "mute") {
     muted.has(id) ? muted.delete(id) : muted.add(id);
@@ -1069,5 +1113,6 @@ connect();
 </script>
 </body>
 </html>
+
 
 

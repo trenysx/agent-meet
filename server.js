@@ -41,17 +41,40 @@ function saveSettings() {
   }
 }
 
+const SESSION_PATH = path.join(WORKSPACE_DIR, "session.json");
+
+function loadSession() {
+  try {
+    const data = JSON.parse(fs.readFileSync(SESSION_PATH, "utf8"));
+    return {
+      messages: Array.isArray(data.messages) ? data.messages : [],
+      notes: typeof data.notes === "string" ? data.notes : "",
+    };
+  } catch {
+    return { messages: [], notes: "" };
+  }
+}
+
+const savedSession = loadSession();
 const state = {
   settings: loadSettings(),
   agents: [],
-  messages: [],
-  notes: "",
+  messages: savedSession.messages,
+  notes: savedSession.notes,
   meetingMode: "roundtable", // roundtable | focus | debate | brainstorm
   focusAgentId: "",
 };
 
+function saveSession() {
+  try {
+    fs.writeFileSync(SESSION_PATH, JSON.stringify({ messages: state.messages, notes: state.notes }), "utf8");
+  } catch (error) {
+    console.error("Không lưu được session:", error.message);
+  }
+}
+
 const clients = new Set();
-let working = false;
+const busy = new Set(); // agent id đang xử lý - mỗi agent chỉ chạy một lượt một lúc
 
 const ANSI = /\u001b\[[0-9;]*m/g;
 
@@ -102,7 +125,7 @@ function publicState() {
       opencodeModel: state.settings.opencodeModel,
       opencodeAgent: state.settings.opencodeAgent,
     },
-    working,
+    working: busy.size > 0,
   };
 }
 
@@ -140,11 +163,12 @@ addAgent("Nova", "Planner: chia việc, đặt câu hỏi, tóm tắt quyết đ
 addAgent("Byte", "Coder: phản biện kỹ thuật, viết code, chỉ ra rủi ro.", "#9a9a9a");
 
 function addMessage(message) {
-  const entry = { id: randomUUID(), ts: Date.now(), ...message };
+  const entry = { id: randomUUID(), ts: Date.now(), thread: "room", ...message };
   state.messages.push(entry);
   if (state.messages.length > 300) {
     state.messages.splice(0, state.messages.length - 300);
   }
+  saveSession();
   broadcast();
   return entry;
 }
@@ -161,17 +185,21 @@ async function callAgent(agent) {
   const others = state.agents.filter((a) => a.id !== agent.id).map((a) => a.name).join(", ");
   const modeHint = MODE_HINT[state.meetingMode] || "";
   const system = [
-    `Bạn là ${agent.name}, một agent trong cuộc họp nhóm với người dùng và các agent khác${others ? ` (${others})` : ""}.`,
+    `Bạn là ${agent.name}, một agent trong không gian làm việc chung với người dùng và các agent khác${others ? ` (${others})` : ""}.`,
     `Vai trò của bạn: ${agent.role}`,
     modeHint,
     "Trả lời ngắn gọn (tối đa ~120 từ), đúng vai trò, bằng tiếng Việt. Không lặp lại toàn bộ hội thoại.",
-    state.notes ? `Ghi chú chung của cuộc họp:\n${state.notes}` : "",
+    state.notes ? `Ghi chú chung:\n${state.notes}` : "",
   ].filter(Boolean).join("\n");
 
-  const history = state.messages.slice(-24).map((message) => ({
-    role: message.authorId === agent.id ? "assistant" : "user",
-    content: message.authorId === agent.id ? message.text : `${message.authorName}: ${message.text}`,
-  }));
+  // Thread riêng của agent + phòng chung, để 1:1 vẫn có ngữ cảnh nhóm.
+  const history = state.messages
+    .filter((message) => !message.thread || message.thread === "room" || message.thread === agent.id)
+    .slice(-24)
+    .map((message) => ({
+      role: message.authorId === agent.id ? "assistant" : "user",
+      content: message.authorId === agent.id ? message.text : `${message.authorName}: ${message.text}`,
+    }));
 
   if (settings.mode === "opencode") {
     const lines = history.map((message) =>
@@ -222,13 +250,13 @@ function agentsForTurn() {
   return [...state.agents];
 }
 
-async function runAgents() {
-  if (working) {
-    return;
-  }
-  const targets = agentsForTurn();
+async function runAgents(threadId = "room") {
+  const candidates = threadId === "room"
+    ? agentsForTurn()
+    : state.agents.filter((agent) => agent.id === threadId);
+  const targets = candidates.filter((agent) => !busy.has(agent.id));
   if (!targets.length) return;
-  working = true;
+  targets.forEach((agent) => busy.add(agent.id));
   broadcast();
   try {
     // Chạy song song: mỗi agent độc lập, tổng thời gian = agent chậm nhất.
@@ -238,16 +266,16 @@ async function runAgents() {
       try {
         const text = await callAgent(agent);
         agent.lastReply = text;
-        addMessage({ authorId: agent.id, authorName: agent.name, text, kind: "agent" });
+        addMessage({ authorId: agent.id, authorName: agent.name, text, thread: threadId, kind: "agent" });
       } catch (error) {
-        addMessage({ authorName: "system", text: `${agent.name} lỗi: ${error.message}`, kind: "system" });
+        addMessage({ authorName: "system", text: `${agent.name} lỗi: ${error.message}`, thread: threadId, kind: "system" });
       } finally {
         agent.status = "idle";
         broadcast();
       }
     }));
   } finally {
-    working = false;
+    targets.forEach((agent) => busy.delete(agent.id));
     broadcast();
   }
 }
@@ -356,9 +384,11 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 400, { error: "Thiếu text" });
         return;
       }
-      addMessage({ authorId: "user", authorName: "Bạn", text, kind: "user" });
-      runAgents().catch((error) => console.error("runAgents:", error));
-      sendJson(res, 202, { ok: true });
+      // thread = id agent -> chat riêng; mặc định là phòng chung.
+      const threadId = state.agents.some((agent) => agent.id === body.thread) ? body.thread : "room";
+      addMessage({ authorId: "user", authorName: "Bạn", text, thread: threadId, kind: "user" });
+      runAgents(threadId).catch((error) => console.error("runAgents:", error));
+      sendJson(res, 202, { ok: true, thread: threadId });
       return;
     }
 
@@ -368,7 +398,7 @@ const server = http.createServer(async (req, res) => {
         text: "Bắt đầu một vòng thảo luận giữa các agent.",
         kind: "system",
       });
-      runAgents().catch((error) => console.error("runAgents:", error));
+      runAgents("room").catch((error) => console.error("runAgents:", error));
       sendJson(res, 202, { ok: true });
       return;
     }
@@ -406,6 +436,7 @@ const server = http.createServer(async (req, res) => {
     if (pathname === "/api/notes" && req.method === "POST") {
       const body = await readJson(req);
       state.notes = String(body.text || "").slice(0, 20000);
+      saveSession();
       broadcast();
       sendJson(res, 200, { ok: true });
       return;
@@ -445,6 +476,7 @@ const server = http.createServer(async (req, res) => {
         agent.lastReply = "";
         agent.status = "idle";
       }
+      saveSession();
       broadcast();
       sendJson(res, 200, { ok: true });
       return;
