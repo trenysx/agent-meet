@@ -1,0 +1,10 @@
+{
+  "name": "agent-meet",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Phòng họp cho nhiều agent: chat, mic, camera output, ghi chú chung.",
+  "author": "Bùi Mạnh Toàn",
+  "scripts": {
+    "start": "node server.js"
+  }
+}

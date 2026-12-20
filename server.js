@@ -1,0 +1,347 @@
+"use strict";
+
+// Agent Meet - phòng họp cho nhiều agent. Không cần dependency ngoài.
+const http = require("node:http");
+const fs = require("node:fs");
+const path = require("node:path");
+const { randomUUID } = require("node:crypto");
+
+const PORT = Number(process.env.PORT || 4321);
+const PUBLIC_DIR = path.join(__dirname, "public");
+const CONFIG_PATH = path.join(__dirname, "agent-meet.config.json");
+
+const DEFAULT_SETTINGS = {
+  baseUrl: "http://localhost:11434/v1",
+  model: "qwen2.5:0.5b",
+  apiKey: "",
+};
+
+function loadSettings() {
+  try {
+    return { ...DEFAULT_SETTINGS, ...JSON.parse(fs.readFileSync(CONFIG_PATH, "utf8")) };
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
+function saveSettings() {
+  try {
+    fs.writeFileSync(CONFIG_PATH, JSON.stringify(state.settings, null, 2), "utf8");
+  } catch (error) {
+    console.error("Không ghi được config:", error.message);
+  }
+}
+
+const state = {
+  settings: loadSettings(),
+  agents: [],
+  messages: [],
+  notes: "",
+};
+
+const clients = new Set();
+let working = false;
+
+function publicState() {
+  return {
+    agents: state.agents,
+    messages: state.messages.slice(-80),
+    notes: state.notes,
+    settings: {
+      baseUrl: state.settings.baseUrl,
+      model: state.settings.model,
+      hasKey: Boolean(state.settings.apiKey),
+    },
+    working,
+  };
+}
+
+function broadcast() {
+  const payload = `data: ${JSON.stringify(publicState())}\n\n`;
+  for (const client of clients) {
+    try {
+      client.write(payload);
+    } catch {
+      clients.delete(client);
+    }
+  }
+}
+
+function addAgent(name, role, color) {
+  const agent = { id: randomUUID(), name, role, color, status: "idle", lastReply: "" };
+  state.agents.push(agent);
+  broadcast();
+  return agent;
+}
+
+// Hai agent mẫu để mở phòng là thấy ngay.
+addAgent("Nova", "Planner: chia việc, đặt câu hỏi, tóm tắt quyết định.", "#e8e8e8");
+addAgent("Byte", "Coder: phản biện kỹ thuật, viết code, chỉ ra rủi ro.", "#9a9a9a");
+
+function addMessage(message) {
+  const entry = { id: randomUUID(), ts: Date.now(), ...message };
+  state.messages.push(entry);
+  if (state.messages.length > 300) {
+    state.messages.splice(0, state.messages.length - 300);
+  }
+  broadcast();
+  return entry;
+}
+
+async function callAgent(agent) {
+  const settings = state.settings;
+  const others = state.agents.filter((a) => a.id !== agent.id).map((a) => a.name).join(", ");
+  const system = [
+    `Bạn là ${agent.name}, một agent trong cuộc họp nhóm với người dùng và các agent khác${others ? ` (${others})` : ""}.`,
+    `Vai trò của bạn: ${agent.role}`,
+    "Trả lời ngắn gọn (tối đa ~120 từ), đúng vai trò, bằng tiếng Việt. Không lặp lại toàn bộ hội thoại.",
+    state.notes ? `Ghi chú chung của cuộc họp:\n${state.notes}` : "",
+  ].filter(Boolean).join("\n");
+
+  const history = state.messages.slice(-24).map((message) => ({
+    role: message.authorId === agent.id ? "assistant" : "user",
+    content: message.authorId === agent.id ? message.text : `${message.authorName}: ${message.text}`,
+  }));
+
+  const response = await fetch(`${settings.baseUrl.replace(/\/$/, "")}/chat/completions`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      ...(settings.apiKey ? { authorization: `Bearer ${settings.apiKey}` } : {}),
+    },
+    body: JSON.stringify({
+      model: settings.model,
+      messages: [{ role: "system", content: system }, ...history],
+      max_tokens: 400,
+      temperature: 0.7,
+    }),
+    signal: AbortSignal.timeout(90000),
+  });
+
+  if (!response.ok) {
+    const detail = (await response.text()).slice(0, 200);
+    throw new Error(`API ${response.status}: ${detail}`);
+  }
+  const data = await response.json();
+  const text = data?.choices?.[0]?.message?.content?.trim();
+  if (!text) {
+    throw new Error("API trả về rỗng");
+  }
+  return text;
+}
+
+async function runAgents() {
+  if (working) {
+    return;
+  }
+  working = true;
+  broadcast();
+  try {
+    for (const agent of [...state.agents]) {
+      agent.status = "thinking";
+      broadcast();
+      try {
+        const text = await callAgent(agent);
+        agent.lastReply = text;
+        addMessage({ authorId: agent.id, authorName: agent.name, text, kind: "agent" });
+      } catch (error) {
+        addMessage({ authorName: "system", text: `${agent.name} lỗi: ${error.message}`, kind: "system" });
+      } finally {
+        agent.status = "idle";
+        broadcast();
+      }
+    }
+  } finally {
+    working = false;
+    broadcast();
+  }
+}
+
+function readJson(req) {
+  return new Promise((resolve, reject) => {
+    let body = "";
+    req.on("data", (chunk) => {
+      body += chunk;
+      if (body.length > 1_000_000) {
+        reject(new Error("Body quá lớn"));
+        req.destroy();
+      }
+    });
+    req.on("end", () => {
+      if (!body) {
+        resolve({});
+        return;
+      }
+      try {
+        resolve(JSON.parse(body));
+      } catch {
+        reject(new Error("JSON không hợp lệ"));
+      }
+    });
+    req.on("error", reject);
+  });
+}
+
+function sendJson(res, status, data) {
+  const body = JSON.stringify(data);
+  res.writeHead(status, { "content-type": "application/json; charset=utf-8" });
+  res.end(body);
+}
+
+const MIME = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".ico": "image/x-icon",
+};
+
+function serveStatic(res, pathname) {
+  const relative = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
+  const filePath = path.join(PUBLIC_DIR, path.normalize(relative));
+  if (!filePath.startsWith(PUBLIC_DIR)) {
+    res.writeHead(403);
+    res.end("Forbidden");
+    return;
+  }
+  fs.readFile(filePath, (error, content) => {
+    if (error) {
+      res.writeHead(404);
+      res.end("Not found");
+      return;
+    }
+    res.writeHead(200, { "content-type": MIME[path.extname(filePath)] || "application/octet-stream" });
+    res.end(content);
+  });
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
+  const pathname = url.pathname;
+
+  try {
+    if (pathname === "/api/state" && req.method === "GET") {
+      sendJson(res, 200, publicState());
+      return;
+    }
+
+    if (pathname === "/api/events" && req.method === "GET") {
+      res.writeHead(200, {
+        "content-type": "text/event-stream",
+        "cache-control": "no-cache",
+        connection: "keep-alive",
+      });
+      res.write(`data: ${JSON.stringify(publicState())}\n\n`);
+      clients.add(res);
+      const keepAlive = setInterval(() => {
+        try {
+          res.write(": keep-alive\n\n");
+        } catch {
+          clearInterval(keepAlive);
+        }
+      }, 25000);
+      req.on("close", () => {
+        clearInterval(keepAlive);
+        clients.delete(res);
+      });
+      return;
+    }
+
+    if (pathname === "/api/message" && req.method === "POST") {
+      const body = await readJson(req);
+      const text = String(body.text || "").trim();
+      if (!text) {
+        sendJson(res, 400, { error: "Thiếu text" });
+        return;
+      }
+      addMessage({ authorId: "user", authorName: "Bạn", text, kind: "user" });
+      runAgents().catch((error) => console.error("runAgents:", error));
+      sendJson(res, 202, { ok: true });
+      return;
+    }
+
+    if (pathname === "/api/round" && req.method === "POST") {
+      addMessage({
+        authorName: "system",
+        text: "Bắt đầu một vòng thảo luận giữa các agent.",
+        kind: "system",
+      });
+      runAgents().catch((error) => console.error("runAgents:", error));
+      sendJson(res, 202, { ok: true });
+      return;
+    }
+
+    if (pathname === "/api/agents" && req.method === "POST") {
+      const body = await readJson(req);
+      const name = String(body.name || "").trim();
+      if (!name) {
+        sendJson(res, 400, { error: "Thiếu name" });
+        return;
+      }
+      const agent = addAgent(name, String(body.role || "Agent họp nhóm đa năng.").trim(), String(body.color || "#cfcfcf"));
+      sendJson(res, 201, agent);
+      return;
+    }
+
+    if (pathname.startsWith("/api/agents/") && req.method === "DELETE") {
+      const id = pathname.slice("/api/agents/".length);
+      state.agents = state.agents.filter((agent) => agent.id !== id);
+      broadcast();
+      sendJson(res, 200, { ok: true });
+      return;
+    }
+
+    if (pathname === "/api/notes" && req.method === "POST") {
+      const body = await readJson(req);
+      state.notes = String(body.text || "").slice(0, 20000);
+      broadcast();
+      sendJson(res, 200, { ok: true });
+      return;
+    }
+
+    if (pathname === "/api/settings" && req.method === "POST") {
+      const body = await readJson(req);
+      if (typeof body.baseUrl === "string" && body.baseUrl.trim()) {
+        state.settings.baseUrl = body.baseUrl.trim();
+      }
+      if (typeof body.model === "string" && body.model.trim()) {
+        state.settings.model = body.model.trim();
+      }
+      if (body.clearKey) {
+        state.settings.apiKey = "";
+      } else if (typeof body.apiKey === "string" && body.apiKey.trim()) {
+        state.settings.apiKey = body.apiKey.trim();
+      }
+      saveSettings();
+      broadcast();
+      sendJson(res, 200, { ok: true });
+      return;
+    }
+
+    if (pathname === "/api/reset" && req.method === "POST") {
+      state.messages = [];
+      state.notes = "";
+      for (const agent of state.agents) {
+        agent.lastReply = "";
+        agent.status = "idle";
+      }
+      broadcast();
+      sendJson(res, 200, { ok: true });
+      return;
+    }
+
+    if (pathname.startsWith("/api/")) {
+      sendJson(res, 404, { error: "API không tồn tại" });
+      return;
+    }
+
+    serveStatic(res, pathname);
+  } catch (error) {
+    sendJson(res, 500, { error: error.message });
+  }
+});
+
+server.listen(PORT, "127.0.0.1", () => {
+  console.log(`Agent Meet: http://127.0.0.1:${PORT}`);
+});
